@@ -63,7 +63,7 @@ azd up
 
 The repository now includes two GitHub Actions workflows for Azure delivery with **OIDC/federated credentials only** — no API keys or client secrets:
 
-- `.github/workflows/deploy.yml` runs lint and tests on pushes to `main`, then provisions and deploys all three root `azure.yaml` services with azd from the repository root.
+- `.github/workflows/deploy.yml` runs only when started manually with `workflow_dispatch`. It runs lint and tests, then provisions and deploys all three root `azure.yaml` services with azd from the repository root when `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` are configured. If any of those OIDC secrets is missing, it skips deployment with a notice instead of failing, so forks do not fail.
 - `.github/workflows/build-image.yml` separately builds and pushes the standalone and ACA-hosted/Foundry-hosted images to ACR when application or Docker assets change on `main`.
 
 ### Required GitHub environment secrets
@@ -104,7 +104,9 @@ The workflow uses OIDC for deployment. At runtime, the Container Apps and Foundr
 - user-assigned managed identity
 - Container App with external ingress on port `8088`
 - AI Services account, model deployment, and Foundry project
-- role assignments and project connections for the configured identities and registry
+- Application Insights with local authentication disabled
+- identity-based ACR and Application Insights project connections
+- role assignments for configured identities and registry, including Monitoring Metrics Publisher for the Foundry project managed identity on Application Insights
 - standalone and ACA-hosted Container Apps
 
 The template outputs the Container App FQDNs, Foundry project endpoint, and deployment settings after provisioning.

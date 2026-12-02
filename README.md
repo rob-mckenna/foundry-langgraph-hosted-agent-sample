@@ -140,12 +140,7 @@ PORT=8088
 USE_MANAGED_IDENTITY=false
 ```
 
-> **Docker note:** `DefaultAzureCredential` relies on the host's `az login` token cache, which is DPAPI-encrypted and unavailable inside a Linux container on Windows. For local development, run without Docker. For local Docker testing, set service principal vars in `.env`:
-> ```
-> AZURE_TENANT_ID=<tenant-id>
-> AZURE_CLIENT_ID=<sp-client-id>
-> AZURE_CLIENT_SECRET=<sp-secret>
-> ```
+> **Docker note:** Both Dockerfiles use `python:3.12-slim` and install neither Azure CLI nor Azure Developer CLI. `DefaultAzureCredential` (azure-identity >= 1.20) includes Azure CLI and Azure Developer CLI credentials, but a local container cannot reuse your host's `az login` or `azd auth login` session without image or code changes. For keyless local development, sign in with `az login` or `azd auth login` and run the API directly on the host using the local development commands below. `docker compose up --build` still builds and starts the container, but model calls require an Azure identity available inside the container.
 >
 > **Managed identity note:** local machines and local Docker containers cannot use Azure IMDS at `169.254.169.254`. Leave `USE_MANAGED_IDENTITY=false` for local development. Azure deployments set `USE_MANAGED_IDENTITY=true` so the app can use the configured Container Apps or Foundry Hosted Agent identity.
 
@@ -244,3 +239,7 @@ Open `http://localhost:8000` in a browser, or open `frontend\index.html` directl
 - [Host LangGraph agents as Foundry hosted agents](https://learn.microsoft.com/en-us/azure/foundry/how-to/develop/langchain-hosted-agents) — The `ResponsesHostServer` hosting pattern and protocol
 - [Source docs on GitHub](https://github.com/MicrosoftDocs/azure-ai-docs/blob/main/articles/foundry/how-to/develop/langchain-agents.md) — Markdown source for the above
 - [Video: Host your agents on Foundry — LangChain + LangGraph](https://www.youtube.com/watch?v=mFZHq5mTt0A) — Video walkthrough
+
+## License
+
+This sample is licensed under the MIT License. See [LICENSE](LICENSE) for details.

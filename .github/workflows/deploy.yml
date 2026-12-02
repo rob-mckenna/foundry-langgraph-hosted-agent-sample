@@ -1,9 +1,7 @@
 name: Deploy
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -58,21 +56,40 @@ jobs:
     environment: production
 
     steps:
+      - name: Check Azure credentials
+        id: azure_credentials
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          if [ -n "$AZURE_CLIENT_ID" ] && [ -n "$AZURE_TENANT_ID" ] && [ -n "$AZURE_SUBSCRIPTION_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Azure deployment skipped: AZURE_CLIENT_ID, AZURE_TENANT_ID, and AZURE_SUBSCRIPTION_ID must all be configured as production environment secrets."
+          fi
+
       - name: Checkout code
+        if: steps.azure_credentials.outputs.configured == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python ${{ env.PYTHON_VERSION }}
+        if: steps.azure_credentials.outputs.configured == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install Azure Developer CLI
+        if: steps.azure_credentials.outputs.configured == 'true'
         uses: Azure/setup-azd@v2
 
       - name: Install Foundry agents extension
+        if: steps.azure_credentials.outputs.configured == 'true'
         run: azd extension install azure.ai.agents --source azd
 
       - name: Log in to Azure with OIDC
+        if: steps.azure_credentials.outputs.configured == 'true'
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -80,12 +97,14 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Log in to azd with OIDC
+        if: steps.azure_credentials.outputs.configured == 'true'
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         run: azd auth login --client-id "$AZURE_CLIENT_ID" --tenant-id "$AZURE_TENANT_ID" --federated-credential-provider github
 
       - name: Validate deployment settings
+        if: steps.azure_credentials.outputs.configured == 'true'
         run: |
           if [ -z "${CONTAINER_REGISTRY_NAME}" ]; then
             echo "::error::Set CONTAINER_REGISTRY_NAME as a GitHub environment variable."
@@ -93,6 +112,7 @@ jobs:
           fi
 
       - name: Seed azd environment
+        if: steps.azure_credentials.outputs.configured == 'true'
         run: |
           azd env select "${AZURE_ENV_NAME}" >/dev/null 2>&1 || azd env new "${AZURE_ENV_NAME}" --no-prompt >/dev/null
           azd env set AZURE_LOCATION "${AZURE_LOCATION}" >/dev/null
@@ -110,9 +130,11 @@ jobs:
           azd env set CONTAINER_REGISTRY_NAME "${CONTAINER_REGISTRY_NAME}" >/dev/null
 
       - name: Run azd provision
+        if: steps.azure_credentials.outputs.configured == 'true'
         run: azd provision --no-prompt
 
       - name: Run azd deploy
+        if: steps.azure_credentials.outputs.configured == 'true'
         run: |
           # Production auth uses GitHub OIDC for deployment and managed identities at runtime.
           azd deploy --no-prompt

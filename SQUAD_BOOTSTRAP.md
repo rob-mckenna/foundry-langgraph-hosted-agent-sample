@@ -13,15 +13,15 @@ This document is the source of truth for project compliance verification. All te
 
 ## Infrastructure as Code (IaC)
 - IaC is located in the top-level `infra/` directory
-- Two subdirectories: `infra/bicep/` and `infra/terraform/`
-- Both must provision equivalent resources for the Microsoft Foundry hosted agent
+- Bicep templates under `infra/bicep/`
+- The Bicep templates must provision the required resources for the Microsoft Foundry hosted agent
 - IaC provisions Microsoft Foundry PROJECT setup ONLY
 - Do NOT use deprecated Foundry Hub deployment patterns
 - Resources provisioned: Container Apps Environment, Container App, User-Assigned Managed Identity, Log Analytics, RBAC role assignments
 
 ## GitHub Actions Workflows
 - CI workflow: lint (ruff) + test (pytest) on push/PR to `main`
-- Deploy workflow: provision and deploy via `azd up` on push to `main`
+- Deploy workflow: provision and deploy via `azd up` only when started manually; skip deployment with a notice when required OIDC secrets are missing
 - Build workflow: build and push Docker images to ACR on source changes
 - All workflows use OIDC for Azure authentication (no stored secrets for Azure access)
 
@@ -36,14 +36,9 @@ This document is the source of truth for project compliance verification. All te
 ```text
 ├── azure.yaml              # azd project config (root-level)
 ├── infra/
-│   ├── bicep/              # Bicep IaC templates
-│   │   ├── main.bicep
-│   │   └── parameters.json
-│   └── terraform/          # Terraform IaC templates
-│       ├── main.tf
-│       ├── variables.tf
-│       ├── outputs.tf
-│       └── ...
+│   └── bicep/              # Bicep IaC templates
+│       ├── main.bicep
+│       └── parameters.json
 ├── .github/workflows/
 │   ├── ci.yml              # Lint + test
 │   ├── deploy.yml          # azd provision + deploy

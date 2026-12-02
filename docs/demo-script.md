@@ -120,7 +120,7 @@ curl -s http://localhost:8080/chat -H "Content-Type: application/json" -d "{\"me
 - Mention that `CLM-1001` is seeded in the demo data.
 
 ### Live request 2: member eligibility
-**Customer-facing phrasing requested:** "Is member MEM-2001 eligible for services?"  
+**Suggested phrasing:** "Is member MEM-2001 eligible for services?"  
 **Repo-safe live prompt:** use `MBR-2001` unless sample data is relabeled.
 
 ```powershell
@@ -132,7 +132,7 @@ curl -s http://localhost:8080/chat -H "Content-Type: application/json" -d "{\"me
 ```
 
 ### Live request 3: benefits summary
-**Customer-facing phrasing requested:** "What are the benefits for plan GOLD-PPO?"  
+**Suggested phrasing:** "What are the benefits for plan GOLD-PPO?"  
 **Repo-safe live prompt:** use `PLAN-A1` unless sample data is relabeled.
 
 ```powershell
