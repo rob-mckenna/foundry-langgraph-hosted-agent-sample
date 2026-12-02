@@ -48,6 +48,8 @@ param CONTAINER_MEMORY string = '2Gi'
 var cognitiveServicesOpenAiUserRoleDefinitionId = '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
 var acrPullRoleDefinitionId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 var acrPushRoleDefinitionId = '8311e382-0749-4cb8-b61a-304f252e45ec'
+// Monitoring Metrics Publisher — required for project identity to publish Application Insights telemetry
+var monitoringMetricsPublisherRoleDefinitionId = '3913510d-42f4-4e42-8a64-420c390055eb'
 // Foundry User (formerly Azure AI User) — required for project identity to access account
 var foundryUserRoleDefinitionId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
 // Foundry Project Manager — required to deploy hosted agents
@@ -118,6 +120,7 @@ resource applicationInsights 'Microsoft.Insights/components@2020-02-02' = {
   kind: 'web'
   properties: {
     Application_Type: 'web'
+    DisableLocalAuth: true
     WorkspaceResourceId: logAnalytics.id
   }
 }
@@ -144,15 +147,16 @@ resource acrConnection 'Microsoft.CognitiveServices/accounts/projects/connection
 resource appInsightsConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
   parent: foundryProject
   name: 'appinsights-connection'
+  dependsOn: [
+    monitoringMetricsPublisherForProjectRoleAssignment
+  ]
   properties: {
     category: 'AppInsights'
-    target: applicationInsights.properties.ConnectionString
-    authType: 'ApiKey'
-    credentials: {
-      key: applicationInsights.properties.InstrumentationKey
-    }
+    target: applicationInsights.id
+    authType: any('ProjectManagedIdentity')
     metadata: {
       ResourceId: applicationInsights.id
+      ApplicationInsightsConnectionString: applicationInsights.properties.ConnectionString
     }
   }
 }
@@ -229,6 +233,17 @@ resource foundryUserForProjectRoleAssignment 'Microsoft.Authorization/roleAssign
     principalId: foundryProject.identity.principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', foundryUserRoleDefinitionId)
+  }
+}
+
+// Grant the Foundry project identity Monitoring Metrics Publisher on Application Insights
+resource monitoringMetricsPublisherForProjectRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(applicationInsights.id, foundryProject.id, monitoringMetricsPublisherRoleDefinitionId)
+  scope: applicationInsights
+  properties: {
+    principalId: foundryProject.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', monitoringMetricsPublisherRoleDefinitionId)
   }
 }
 
