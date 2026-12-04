@@ -1,32 +1,49 @@
 {
+  "schema": "squad-agent-provenance/v1",
+  "schema_version": 1,
+  "revision": 1,
+  "generated_at": "2026-12-04T19:33:25.944Z",
   "agents": {
     "holtzmann": {
       "persistent_name": "Holtzmann",
       "universe": "Ghostbusters",
       "created_at": "2026-06-05T04:30:00Z",
       "legacy_named": false,
-      "status": "active"
+      "status": "active",
+      "display_name": "Holtzmann",
+      "role": "holtzmann",
+      "updated_at": "2026-06-05T04:30:00Z"
     },
     "patty": {
       "persistent_name": "Patty",
       "universe": "Ghostbusters",
       "created_at": "2026-06-05T04:30:00Z",
       "legacy_named": false,
-      "status": "active"
+      "status": "active",
+      "display_name": "Patty",
+      "role": "patty",
+      "updated_at": "2026-06-05T04:30:00Z"
     },
     "abby": {
       "persistent_name": "Abby",
       "universe": "Ghostbusters",
       "created_at": "2026-06-05T04:30:00Z",
       "legacy_named": false,
-      "status": "active"
+      "status": "active",
+      "display_name": "Abby",
+      "role": "abby",
+      "updated_at": "2026-06-05T04:30:00Z"
     },
     "gozer": {
       "persistent_name": "Gozer",
       "universe": "Ghostbusters",
       "created_at": "2026-06-13T06:35:00Z",
       "legacy_named": false,
-      "status": "active"
+      "status": "active",
+      "display_name": "Gozer",
+      "role": "gozer",
+      "updated_at": "2026-06-13T06:35:00Z"
     }
-  }
+  },
+  "transaction_id": "f668bf33-e646-4836-8155-47add0bc75b2"
 }
