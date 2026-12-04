@@ -1,14 +1,7 @@
 name: Build Images
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/**'
-      - 'requirements.txt'
-      - 'deployment/standalone/Dockerfile'
-      - 'deployment/aca-hosted/Dockerfile'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,10 +19,26 @@ jobs:
     environment: production
 
     steps:
+      - name: Check Azure credentials
+        id: azure_credentials
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          if [ -n "$AZURE_CLIENT_ID" ] && [ -n "$AZURE_TENANT_ID" ] && [ -n "$AZURE_SUBSCRIPTION_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Container image build and ACR push skipped: AZURE_CLIENT_ID, AZURE_TENANT_ID, and AZURE_SUBSCRIPTION_ID must all be configured as production environment secrets."
+          fi
+
       - name: Checkout code
+        if: steps.azure_credentials.outputs.configured == 'true'
         uses: actions/checkout@v4
 
       - name: Log in to Azure with OIDC
+        if: steps.azure_credentials.outputs.configured == 'true'
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -37,13 +46,16 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Resolve ACR login server
+        if: steps.azure_credentials.outputs.configured == 'true'
         run: |
           echo "ACR_LOGIN_SERVER=$(az acr show --name "${ACR_NAME}" --query loginServer --output tsv)" >> "$GITHUB_ENV"
 
       - name: Log in to Azure Container Registry
+        if: steps.azure_credentials.outputs.configured == 'true'
         run: az acr login --name "${ACR_NAME}"
 
       - name: Build and push standalone image
+        if: steps.azure_credentials.outputs.configured == 'true'
         run: |
           docker build \
             -f deployment/standalone/Dockerfile \
@@ -54,6 +66,7 @@ jobs:
           docker push "${ACR_LOGIN_SERVER}/${STANDALONE_IMAGE_NAME}:latest"
 
       - name: Build and push ACA-hosted and Foundry-hosted image
+        if: steps.azure_credentials.outputs.configured == 'true'
         run: |
           # Production containers use DefaultAzureCredential with managed identity at runtime.
           # This workflow only publishes images to ACR by using GitHub OIDC for Azure auth.
