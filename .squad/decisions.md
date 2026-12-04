@@ -71,6 +71,15 @@ Use Azure Container Apps as the shared deployment target for both hosting models
 - Keep history focused on work, decisions focused on direction
 
 
+### 2026-12-04T15:31:29-05:00: Delete merged PR branches
+
+**By:** Rob McKenna (via Copilot)
+
+**What:** Delete branches associated with PRs once the PR is merged (both remote and local). GitHub repo setting `delete_branch_on_merge` is enabled to automate remote deletion.
+
+**Why:** User request — captured for team memory
+
+
 ### 2026-11-30T05:52:25.484-05:00: App Insights connection auth
 
 **By:** Holtzmann
