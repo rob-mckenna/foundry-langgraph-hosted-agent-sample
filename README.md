@@ -140,7 +140,7 @@ PORT=8088
 USE_MANAGED_IDENTITY=false
 ```
 
-> **Docker note:** Both Dockerfiles use `python:3.12-slim` and install neither Azure CLI nor Azure Developer CLI. `DefaultAzureCredential` (azure-identity >= 1.20) includes Azure CLI and Azure Developer CLI credentials, but a local container cannot reuse your host's `az login` or `azd auth login` session without image or code changes. For keyless local development, sign in with `az login` or `azd auth login` and run the API directly on the host using the local development commands below. `docker compose up --build` still builds and starts the container, but model calls require an Azure identity available inside the container.
+> **Docker note:** Both Dockerfiles use `python:3.12-slim` and install neither Azure CLI nor Azure Developer CLI. `DefaultAzureCredential` (azure-identity >= 1.20) includes Azure CLI and Azure Developer CLI credentials, but a local container cannot reuse your host's `az login` or `azd auth login` session without image or code changes. For local development with no API keys in code or configuration, sign in with `az login` or `azd auth login` and run the API directly on the host using the local development commands below. `docker compose up --build` still builds and starts the container, but model calls require an Azure identity available inside the container.
 >
 > **Managed identity note:** local machines and local Docker containers cannot use Azure IMDS at `169.254.169.254`. Leave `USE_MANAGED_IDENTITY=false` for local development. Azure deployments set `USE_MANAGED_IDENTITY=true` so the app can use the configured Container Apps or Foundry Hosted Agent identity.
 
