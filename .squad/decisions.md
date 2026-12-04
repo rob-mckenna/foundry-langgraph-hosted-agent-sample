@@ -69,3 +69,30 @@ Use Azure Container Apps as the shared deployment target for both hosting models
 - All meaningful changes require team consensus
 - Document architectural decisions here
 - Keep history focused on work, decisions focused on direction
+
+
+### 2026-11-30T05:52:25.484-05:00: App Insights connection auth
+
+**By:** Holtzmann
+
+**What:** YES (high confidence in documented support). Update the existing `AppInsights` project connection to `ProjectManagedIdentity`, use the Application Insights resource ID as `target`, put the full connection string in `metadata.ApplicationInsightsConnectionString`, keep `metadata.ResourceId`, and remove `credentials`. Keep the connection name, azd outputs, and environment variable names unchanged. This is a recommendation, not an infrastructure change; the pinned `2025-06-01` deployment was not tested.
+
+**Why:** Microsoft Learn explicitly documents this Bicep/ARM/REST configuration for Foundry trace ingestion and restricts this category to `ProjectManagedIdentity` or `ApiKey` with the full connection string as the key. An auth type listed in the generic ARM schema does not establish support for this category. Assign **Monitoring Metrics Publisher** (`3913510d-42f4-4e42-8a64-420c390055eb`) at `applicationInsights.id` to `foundryProject.identity.principalId` (Foundry server-side traces), and separately to the hosted Agent Identity's Entra object ID for traces emitted by hosted agent code. Set `DisableLocalAuth: true` on the Application Insights component to enforce Entra-only ingestion once senders are ready. This does not change ACA's Log Analytics shared key or the AI Services account's local-auth setting.
+
+The current connection-string target and bare instrumentation-key credential do not match Azure-Samples' azd template: if retaining `ApiKey`, use the App Insights resource ID as `target` and the full connection string as `credentials.key`. The Foundry samples App Insights example also uses that pairing.
+
+**Sources:**
+- [Foundry trace ingestion with Entra authentication](https://learn.microsoft.com/en-us/azure/foundry/observability/how-to/trace-ingestion-entra-authentication)
+- [ARM/Bicep reference, 2025-06-01](https://learn.microsoft.com/en-us/azure/templates/microsoft.cognitiveservices/2025-06-01/accounts/projects/connections)
+- [Monitoring Metrics Publisher role](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/monitor#monitoring-metrics-publisher)
+- [Azure-Samples azd starter App Insights connection](https://github.com/Azure-Samples/azd-ai-starter-basic/blob/main/infra/core/ai/ai-project.bicep#L179-L195)
+- [Foundry samples App Insights connection](https://github.com/azure-ai-foundry/foundry-samples/blob/main/infrastructure/infrastructure-setup-bicep/01-connections/connection-application-insights.bicep)
+
+
+### 2026-11-30T02:27:07.763-05:00: Fork-safe manual deployment
+
+**By:** Patty
+
+**What:** Restrict the deployment workflow to manual dispatch and check the three OIDC secrets in the existing production-environment deploy job. The check emits a boolean step output; every subsequent deployment step runs only when that output is true. If any secret is missing, the check emits a notice and the deploy job succeeds with the remaining steps skipped.
+
+**Why:** Forks without Azure credentials should not fail at Azure login, environment secrets are available only in the production job, and reusing that job avoids triggering environment protections twice. The CI job remains required and unchanged.
