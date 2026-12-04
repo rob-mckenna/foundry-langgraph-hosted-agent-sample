@@ -61,10 +61,10 @@ azd up
 
 ## GitHub Actions automation
 
-The repository now includes two GitHub Actions workflows for Azure delivery with **OIDC/federated credentials only** — no API keys or client secrets:
+The repository now includes two GitHub Actions workflows for Azure delivery with **OIDC/federated credentials only** — no API keys in code or configuration, and no client secrets:
 
 - `.github/workflows/deploy.yml` runs only when started manually with `workflow_dispatch`. It runs lint and tests, then provisions and deploys all three root `azure.yaml` services with azd from the repository root when `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` are configured. If any of those OIDC secrets is missing, it skips deployment with a notice instead of failing, so forks do not fail.
-- `.github/workflows/build-image.yml` separately builds and pushes the standalone and ACA-hosted/Foundry-hosted images to ACR when application or Docker assets change on `main`.
+- `.github/workflows/build-image.yml` separately builds and pushes the standalone and ACA-hosted/Foundry-hosted images to ACR when run manually via `workflow_dispatch` from the Actions tab (`gh workflow run build-image.yml`). If `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, or `AZURE_SUBSCRIPTION_ID` is not configured, it skips the Azure login and image push steps with a notice.
 
 ### Required GitHub environment secrets
 
