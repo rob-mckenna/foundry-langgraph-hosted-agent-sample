@@ -30,7 +30,7 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Azure deployment skipped: AZURE_CLIENT_ID, AZURE_TENANT_ID, and AZURE_SUBSCRIPTION_ID must all be configured as production environment secrets."
+            echo "::notice::Container image build and ACR push skipped: AZURE_CLIENT_ID, AZURE_TENANT_ID, and AZURE_SUBSCRIPTION_ID must all be configured as production environment secrets."
           fi
 
       - name: Checkout code
