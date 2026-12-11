@@ -11,7 +11,7 @@
 1. Design the overall project structure for both standalone and Foundry-hosted agents
 2. Make architectural decisions about how code is shared between variants
 3. Review code from other agents for quality and correctness
-4. Ensure the demo tells a clear story for health/life sciences payor customers
+4. Ensure the demo tells a clear story for health and life sciences payors
 
 ## Boundaries
 
