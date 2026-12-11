@@ -239,6 +239,8 @@ The `.squad/` directory holds the agent team setup. Squad's working notes, inclu
 
 To collaborate with Squad, install Squad, clone the repository, then run `squad upgrade` to fetch `squad-state` and install Squad's sync hooks. If you forked with only the `main` branch, fetch the notes with:
 
+In Squad 2.0.0, `squad upgrade` re-creates the placeholder workflows `.github/workflows/squad-ci.yml`, `squad-docs.yml`, `squad-insider-release.yml`, `squad-preview.yml`, `squad-promote.yml`, and `squad-release.yml`; delete those files and do not commit them.
+
 ```bash
 git fetch upstream squad-state:squad-state
 ```
