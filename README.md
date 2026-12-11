@@ -233,6 +233,20 @@ python3 -m http.server 8000
 
 Open `http://localhost:8000` in a browser, or open `frontend\index.html` directly.
 
+## Working with Squad
+
+The `.squad/` directory holds the agent team setup. Squad's working notes, including decisions and agent histories, live on the `squad-state` branch rather than on `main`.
+
+To collaborate with Squad, install Squad, clone the repository, then run `squad upgrade` to fetch `squad-state` and install Squad's sync hooks. If you forked with only the `main` branch, fetch the notes with:
+
+```bash
+git fetch upstream squad-state:squad-state
+```
+
+In Squad 2.0.0, `squad upgrade` re-creates the placeholder workflows `.github/workflows/squad-ci.yml`, `squad-docs.yml`, `squad-insider-release.yml`, `squad-preview.yml`, `squad-promote.yml`, and `squad-release.yml`; delete those files and do not commit them.
+
+`squad-state` works best with one writer at a time: pull before starting a Squad session, and do not run sessions at the same time as another contributor. Because `squad-state` is public, never put customer names or credentials into Squad prompts.
+
 ## Official references
 
 - [Use LangGraph with the Agent Service](https://learn.microsoft.com/en-us/azure/foundry/how-to/develop/langchain-agents) — Integrating LangGraph agents into Foundry's Agent Service

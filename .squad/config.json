@@ -3,5 +3,6 @@
   "defaultModel": "claude-sonnet-4.6",
   "clients": [
     "copilot"
-  ]
+  ],
+  "stateBackend": "orphan"
 }
