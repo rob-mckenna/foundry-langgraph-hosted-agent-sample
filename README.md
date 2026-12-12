@@ -187,6 +187,8 @@ azd up
 
 The root `azure.yaml` is the deployment source of truth. It defines `claims-standalone-agent` and `claims-aca-agent` as Container Apps and `claims-foundry-agent` as a Foundry hosted agent. The Bicep in `infra/bicep/main.bicep` provisions shared Azure resources and the two Container Apps; azd deploys the Foundry hosted agent from `agent.yaml`. Runtime conversation checkpoints are in-memory and reset when the hosting process restarts.
 
+All three services build their container images remotely in the provisioned Azure Container Registry (`docker.remoteBuild: true` in `azure.yaml`), so `azd up` needs neither Docker Desktop nor local access to PyPI. Install or update the Foundry agents azd extension before deploying: `azd extension install azure.ai.agents` or `azd extension upgrade azure.ai.agents` (validated with 1.3.1). Docker is only needed for `docker compose` and the optional standalone `deploy.sh` path. See [deployment troubleshooting](deployment/README.md#local-image-builds-fail-at-pip-install) if a local build is blocked.
+
 ## Testing deployed services
 
 ```bash
