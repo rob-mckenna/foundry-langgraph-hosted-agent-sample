@@ -55,7 +55,7 @@ if [ "$HTTP_CODE" = "200" ]; then
         \"cpu\": \"1\",
         \"memory\": \"2Gi\",
         \"protocol_versions\": [
-          {\"protocol\": \"responses\", \"version\": \"1.0.0\"}
+          {\"protocol\": \"responses\", \"version\": \"2.0.0\"}
         ],
         \"environment_variables\": {
           \"AZURE_AI_MODEL_DEPLOYMENT_NAME\": \"${MODEL_DEPLOYMENT}\",
@@ -79,7 +79,7 @@ else
         \"cpu\": \"1\",
         \"memory\": \"2Gi\",
         \"protocol_versions\": [
-          {\"protocol\": \"responses\", \"version\": \"1.0.0\"}
+          {\"protocol\": \"responses\", \"version\": \"2.0.0\"}
         ],
         \"environment_variables\": {
           \"AZURE_AI_MODEL_DEPLOYMENT_NAME\": \"${MODEL_DEPLOYMENT}\",
