@@ -22,7 +22,9 @@ function Get-AzdValue([string]$name) {
 
 $principalId = Get-AzdValue "AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID"
 if (-not $principalId) {
-    Write-Host "AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID is not set - skipping agent model access grant."
+    Write-Host "WARNING: AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID is not set, so the Foundry agent identity was not granted model access."
+    Write-Host "WARNING: The Foundry hosted agent will get 401 PermissionDenied on model calls until Cognitive Services OpenAI User is granted."
+    Write-Host "WARNING: After the agent is deployed, rerun 'azd deploy claims-foundry-agent' or 'pwsh scripts/grant-agent-model-access.ps1'."
     exit 0
 }
 

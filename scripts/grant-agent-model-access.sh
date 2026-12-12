@@ -25,7 +25,9 @@ azd_value() {
 
 PRINCIPAL_ID=$(azd_value AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID)
 if [ -z "$PRINCIPAL_ID" ]; then
-  echo "AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID is not set - skipping agent model access grant."
+  echo "WARNING: AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID is not set, so the Foundry agent identity was not granted model access." >&2
+  echo "WARNING: The Foundry hosted agent will get 401 PermissionDenied on model calls until Cognitive Services OpenAI User is granted." >&2
+  echo "WARNING: After the agent is deployed, rerun 'azd deploy claims-foundry-agent' or 'sh scripts/grant-agent-model-access.sh'." >&2
   exit 0
 fi
 

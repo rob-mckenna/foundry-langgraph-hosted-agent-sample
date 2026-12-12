@@ -7,6 +7,10 @@ def test_build_foundry_model_uses_azure_endpoint_and_token_provider(monkeypatch)
     sentinel_credential = object()
 
     monkeypatch.delenv("FOUNDRY_HOSTING_ENVIRONMENT", raising=False)
+    monkeypatch.delenv("AZURE_OPENAI_ENDPOINT", raising=False)
+    monkeypatch.delenv("AZURE_AI_TOKEN_AUDIENCE", raising=False)
+    monkeypatch.delenv("AZURE_AI_API_VERSION", raising=False)
+    monkeypatch.delenv("FOUNDRY_PROJECT_NAME", raising=False)
 
     class DummyAzureChatOpenAI:
         def __init__(self, **kwargs):
@@ -116,7 +120,10 @@ def test_hosted_agent_serves_responses_through_real_host_server() -> None:
             return {"messages": [AIMessage(content=f"echo: {state['messages'][0].content}")]}
 
     server = foundry_app.ResponsesHostServer(
-        foundry_app.LangGraphHostedAgent(FakeGraph()), history_source="agent"
+        foundry_app.LangGraphHostedAgent(FakeGraph()),
+        history_source="agent",
+        # Skip SDK console logging/OTel exporters, which outlive the test and write to closed streams.
+        configure_observability=None,
     )
     response = TestClient(server).post("/responses", json={"input": "What is the status of claim CLM-1001?"})
 
