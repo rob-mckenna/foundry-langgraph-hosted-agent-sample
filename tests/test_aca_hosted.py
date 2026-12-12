@@ -131,3 +131,43 @@ def test_hosted_agent_serves_responses_through_real_host_server() -> None:
     assert response.status_code == 200
     assert body.get("error") is None
     assert body["output"][0]["content"][0]["text"] == "echo: What is the status of claim CLM-1001?"
+
+def test_hosted_agent_keeps_context_for_previous_response_id_follow_ups() -> None:
+    from langchain_core.messages import AIMessage, HumanMessage
+    from starlette.testclient import TestClient
+
+    calls = []
+
+    class RecordingGraph:
+        def invoke(self, state, config):
+            calls.append([(type(m).__name__, m.content) for m in state["messages"]])
+            return {"messages": [*state["messages"], AIMessage(content=f"answer {len(calls)}")]}
+
+    server = foundry_app.ResponsesHostServer(
+        foundry_app.LangGraphHostedAgent(RecordingGraph()),
+        history_source="agent",
+        configure_observability=None,
+    )
+    client = TestClient(server)
+
+    first = client.post("/responses", json={"input": "What is the status of claim CLM-1001?"}).json()
+    second = client.post(
+        "/responses", json={"input": "Who was the provider?", "previous_response_id": first["id"]}
+    ).json()
+    # Forking from the first response again must not see the second turn.
+    fork = client.post(
+        "/responses", json={"input": "How much was it?", "previous_response_id": first["id"]}
+    ).json()
+
+    assert second.get("error") is None and fork.get("error") is None
+    assert calls[0] == [(HumanMessage.__name__, "What is the status of claim CLM-1001?")]
+    assert calls[1] == [
+        ("HumanMessage", "What is the status of claim CLM-1001?"),
+        ("AIMessage", "answer 1"),
+        ("HumanMessage", "Who was the provider?"),
+    ]
+    assert calls[2] == [
+        ("HumanMessage", "What is the status of claim CLM-1001?"),
+        ("AIMessage", "answer 1"),
+        ("HumanMessage", "How much was it?"),
+    ]

@@ -41,7 +41,7 @@ Agent Framework + LangGraph on Azure Container Apps, calling models via a Micros
 - Endpoint: `POST /responses` (OpenAI Responses protocol)
 
 ### Mode 3 — Foundry Hosted Agent
-Same `aca_hosted/app.py` code deployed to Microsoft Foundry Agent Service. The platform manages agent hosting, versioning, session IDs, and portal integration. LangGraph checkpoints use the in-memory `MemorySaver` and are not durable across process restarts.
+Same `aca_hosted/app.py` code deployed to Microsoft Foundry Agent Service. The platform manages agent hosting, versioning, session IDs, and portal integration. The hosted adapter keeps each conversation's transcript in the hosting SDK's `AgentSession` state, which the host persists per response, so `previous_response_id` and conversation follow-ups keep context.
 - Entry point: `src\aca_hosted\app.py` (same image as ACA-Hosted)
 - Manifest: `agent.yaml`
 - Endpoint: Foundry Agent Service URL (platform-assigned)
@@ -75,7 +75,7 @@ So are `tools.py`, `prompts.py`, `state.py`, and the deterministic sample data. 
 
 The migration narrative: **start standalone → connect to a Foundry project → let Foundry host it**. Each step is incremental. The graph never changes.
 
-Both LangGraph hosts currently use the in-memory `MemorySaver`; conversation state is lost when the process restarts.
+The standalone API uses the in-memory `MemorySaver`, so its conversation state is lost when the process restarts. The ACA and Foundry hosted agents replay the transcript stored in the host-persisted `AgentSession` state on each turn.
 
 ## Project layout
 

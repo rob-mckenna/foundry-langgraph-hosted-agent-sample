@@ -20,7 +20,7 @@ The graph, tools, prompts, and state definitions live under `src/claims_agent/` 
 
 The ACA-hosted endpoint has no application-level caller authentication; secure its ingress or place it behind an authenticated gateway. Foundry handles caller authentication at the platform boundary. The app obtains Azure credentials through `DefaultAzureCredential`, using managed identity in Azure and developer credentials locally.
 
-Both hosts currently use LangGraph's in-memory `MemorySaver`. Mapping a session ID to `thread_id` allows follow-up turns to share state while the process and checkpointer remain alive, but it does not make checkpoints durable or survive process restarts.
+The standalone host uses LangGraph's in-memory `MemorySaver`, keyed by `thread_id`; it does not survive process restarts. The hosted adapter (`history_source="agent"`) instead stores the conversation transcript in the `AgentSession` state that the hosting SDK persists per response and reloads for `previous_response_id` or conversation follow-ups.
 
 ## Quick local setup
 

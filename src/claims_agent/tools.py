@@ -9,6 +9,14 @@ from claims_agent.data_access import (
 )
 
 
+def _format_claim_summary(claim: dict) -> str:
+    return (
+        f"Claim {claim['claim_id']} is {claim['status'].replace('_', ' ')}. "
+        f"Provider: {claim['provider']}. Service date: {claim['service_date']}. "
+        f"Amount: ${claim['amount']:,.2f}."
+    )
+
+
 @tool
 def lookup_claim_status(claim_id: str) -> dict:
     """Look up a claim by claim ID and return its current processing status details."""
@@ -19,7 +27,8 @@ def lookup_claim_status(claim_id: str) -> dict:
             "found": False,
             "message": "No claim was found for that claim ID.",
         }
-    return {"found": True, **claim.model_dump(mode="json")}
+    details = claim.model_dump(mode="json")
+    return {"found": True, **details, "summary": _format_claim_summary(details)}
 
 
 @tool
