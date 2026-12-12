@@ -1,13 +1,21 @@
 import os
 import uuid
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from typing import Any
 
-from agent_framework import AgentResponse, AgentSession, Message
+import httpx
+from agent_framework import (
+    AgentResponse,
+    AgentResponseUpdate,
+    AgentSession,
+    Message,
+    ResponseStream,
+)
 from azure.identity import get_bearer_token_provider
 from dotenv import load_dotenv
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage
-from langchain_openai import AzureChatOpenAI
+from langchain_openai import AzureChatOpenAI, ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 
 try:
@@ -30,7 +38,7 @@ class LangGraphHostedAgent:
         self.name = "Claims Status Inquiry Agent"
         self.description = "A claims processing assistant for health insurance payors."
 
-    async def run(
+    def run(
         self,
         messages: Any = None,
         *,
@@ -39,7 +47,18 @@ class LangGraphHostedAgent:
         function_invocation_kwargs: "Mapping[str, Any] | None" = None,
         client_kwargs: "Mapping[str, Any] | None" = None,
         **kwargs: Any,
-    ) -> AgentResponse:
+    ) -> "AgentResponse | ResponseStream[AgentResponseUpdate, AgentResponse]":
+        if stream:
+            # The hosting server always calls run(stream=True) and iterates the returned stream.
+            async def _updates() -> AsyncIterator[AgentResponseUpdate]:
+                response = await self._run(messages, session)
+                for update in response.to_updates():
+                    yield update
+
+            return ResponseStream(_updates(), finalizer=AgentResponse.from_updates)
+        return self._run(messages, session)
+
+    async def _run(self, messages: Any, session: "AgentSession | None") -> AgentResponse:
         user_text = ""
         if isinstance(messages, str):
             user_text = messages
@@ -82,20 +101,47 @@ class LangGraphHostedAgent:
         return AgentSession(service_session_id=service_session_id, session_id=session_id)
 
 
-def build_foundry_model() -> AzureChatOpenAI:
+class _BearerTokenAuth(httpx.Auth):
+    """Sets a fresh Entra bearer token on every request; the provider caches and refreshes tokens."""
+
+    def __init__(self, token_provider: Callable[[], str]) -> None:
+        self._token_provider = token_provider
+
+    def auth_flow(self, request: httpx.Request):
+        request.headers["Authorization"] = f"Bearer {self._token_provider()}"
+        yield request
+
+
+def build_foundry_model() -> BaseChatModel:
     # Determine the correct endpoint for model calls.
-    # In Foundry Hosted Agent mode, the agent identity only has Foundry User role,
-    # which grants model access through the project-scoped path. The runtime sets
-    # FOUNDRY_PROJECT_ENDPOINT to just the base URL, so we reconstruct the project path.
+    # In Foundry Hosted Agent mode (FOUNDRY_HOSTING_ENVIRONMENT=1), the runtime sets a full
+    # project FOUNDRY_PROJECT_ENDPOINT and the agent identity only has project-scoped model
+    # access, which is served by the project's OpenAI v1 endpoint with an ai.azure.com token.
+    # Older runtimes set only the base URL plus FOUNDRY_PROJECT_NAME.
     # In ACA-hosted mode, the user-assigned identity has Cognitive Services OpenAI User
     # on the account, so the base URL works directly.
     project_name = os.environ.get("FOUNDRY_PROJECT_NAME")
+    is_foundry_hosted = os.environ.get("FOUNDRY_HOSTING_ENVIRONMENT") == "1"
     raw_endpoint = os.environ.get(
         "AZURE_OPENAI_ENDPOINT",
         os.environ.get("FOUNDRY_PROJECT_ENDPOINT", ""),
     ).rstrip("/")
 
     base_endpoint = raw_endpoint.split("/api/projects")[0]
+    deployment = os.environ.get("AZURE_AI_MODEL_DEPLOYMENT_NAME", "gpt-4.1")
+    credential = build_credential()
+
+    if is_foundry_hosted and "/api/projects" in raw_endpoint:
+        audience = os.environ.get("AZURE_AI_TOKEN_AUDIENCE", "https://ai.azure.com/.default")
+        auth = _BearerTokenAuth(get_bearer_token_provider(credential, audience))
+        return ChatOpenAI(
+            model=deployment,
+            base_url=f"{raw_endpoint}/openai/v1",
+            # The OpenAI client requires a key; _BearerTokenAuth replaces the Authorization header.
+            api_key="entra-bearer-token",
+            http_client=httpx.Client(auth=auth),
+            http_async_client=httpx.AsyncClient(auth=auth),
+        )
 
     if project_name and "/api/projects" not in raw_endpoint:
         # Hosted agent: runtime gives base URL only; reconstruct project-scoped path
@@ -107,11 +153,8 @@ def build_foundry_model() -> AzureChatOpenAI:
         # Standalone or explicit AZURE_OPENAI_ENDPOINT
         endpoint = base_endpoint
 
-    deployment = os.environ.get("AZURE_AI_MODEL_DEPLOYMENT_NAME", "gpt-4.1")
     api_version = os.environ.get("AZURE_AI_API_VERSION", "2024-10-21")
-    credential = build_credential()
-    # Managed identities (hosted agent) require cognitiveservices audience;
-    # ai.azure.com audience only works for user/delegated tokens.
+    # Managed identities on account-level endpoints require the cognitiveservices audience.
     audience = os.environ.get(
         "AZURE_AI_TOKEN_AUDIENCE", "https://cognitiveservices.azure.com/.default"
     )
@@ -123,14 +166,14 @@ def build_foundry_model() -> AzureChatOpenAI:
         azure_ad_token_provider=token_provider,
     )
 
-
 def main() -> None:
     model = build_foundry_model()
     checkpointer = MemorySaver()
     graph = build_graph(model=model, checkpointer=checkpointer)
     agent = LangGraphHostedAgent(graph)
     port = int(os.environ.get("PORT", "8088"))
-    ResponsesHostServer(agent).run(port=port)
+    # The LangGraph checkpointer owns conversation history, not the hosting server.
+    ResponsesHostServer(agent, history_source="agent").run(port=port)
 
 
 if __name__ == "__main__":

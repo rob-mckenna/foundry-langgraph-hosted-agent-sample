@@ -40,7 +40,7 @@ Set `USE_MANAGED_IDENTITY=false` for local development. Configure `FOUNDRY_PROJE
 
 ## Dependencies
 
-The relevant hosting dependencies are declared in `requirements.txt`: `langchain-azure-ai`, `agent-framework-foundry-hosting`, `azure-ai-projects`, and `azure-identity`, alongside LangGraph and LangChain. Use the repository's pinned ranges rather than copying package versions from older migration examples.
+The relevant hosting dependencies are declared in `requirements.txt`: `langchain-azure-ai`, `agent-framework-foundry-hosting`, `azure-ai-projects`, and `azure-identity`, alongside LangGraph and LangChain. These packages, plus critical transitive prerelease packages such as `agent-framework-core` and `azure-ai-agentserver-*`, are pinned to exact tested versions because hosting prereleases change behavior between builds. Upgrade them together and re-run the tests rather than copying package versions from older migration examples.
 
 ## Customer checklist
 
