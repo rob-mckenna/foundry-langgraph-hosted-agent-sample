@@ -57,7 +57,7 @@ azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME gpt-4.1
 azd up
 ```
 
-`azd up` provisions shared resources and the two Container Apps from `infra/bicep/main.bicep`, then deploys all services declared in the root `azure.yaml`, including the Foundry hosted agent from `agent.yaml`. Configure Bicep parameter values with `azd env set` when the defaults are not appropriate.
+`azd up` provisions shared resources and the two Container Apps from `infra/bicep/main.bicep`, then deploys all services declared in the root `azure.yaml`, including the Foundry hosted agent from `agent.yaml`. Foundry account/custom-subdomain and ACR names default to stable resource-group-specific names. Use `azd env set AI_SERVICES_NAME <name>` or `azd env set CONTAINER_REGISTRY_NAME <name>` for explicit overrides. Existing deployments should pin their current names before upgrading; see [resource naming and collision recovery](../infra/README.md#resource-naming-and-collision-recovery).
 
 ## GitHub Actions automation
 
@@ -93,7 +93,7 @@ Use environment variables for non-secret deployment settings such as:
 - `FOUNDRY_PROJECT_NAME`
 - `CONTAINER_REGISTRY_NAME`
 
-The workflow uses OIDC for deployment. At runtime, the Container Apps and Foundry-hosted agent authenticate with their configured managed identities.
+The workflow uses OIDC for deployment. Leave `AI_SERVICES_NAME` and `CONTAINER_REGISTRY_NAME` unset to use the scoped naming defaults, or set those GitHub environment variables to preserve explicit names. At runtime, the Container Apps and Foundry-hosted agent authenticate with their configured managed identities.
 
 ## Foundry infrastructure details
 

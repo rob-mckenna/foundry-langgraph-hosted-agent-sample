@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "AI_SERVICES_NAME": {
+      "value": "${AI_SERVICES_NAME}"
+    },
+    "CONTAINER_REGISTRY_NAME": {
+      "value": "${CONTAINER_REGISTRY_NAME}"
+    }
+  }
+}

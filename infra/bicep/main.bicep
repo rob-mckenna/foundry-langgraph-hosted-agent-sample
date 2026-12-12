@@ -21,11 +21,11 @@ param MANAGED_IDENTITY_NAME string = 'claims-foundry-agent-mi'
 @description('Placeholder container image (replaced by azd deploy).')
 param CONTAINER_IMAGE string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
-@description('Name for the Azure Container Registry.')
-param CONTAINER_REGISTRY_NAME string = 'claimsfoundryacr'
+@description('Name for the Azure Container Registry. Empty uses a stable resource-group-specific name.')
+param CONTAINER_REGISTRY_NAME string = ''
 
-@description('Name for the Azure AI Services account.')
-param AI_SERVICES_NAME string = 'claims-foundry-ai'
+@description('Name and custom subdomain for the Azure AI Services account. Empty uses a stable resource-group-specific name.')
+param AI_SERVICES_NAME string = ''
 
 @description('Name for the Microsoft Foundry project.')
 param FOUNDRY_PROJECT_NAME string = 'claims-foundry-project'
@@ -45,6 +45,10 @@ param CONTAINER_CPU int = 1
 @description('Memory allocated to each container app.')
 param CONTAINER_MEMORY string = '2Gi'
 
+var resourceToken = uniqueString(resourceGroup().id)
+var effectiveAiServicesName = empty(AI_SERVICES_NAME) ? 'claims-foundry-ai-${resourceToken}' : AI_SERVICES_NAME
+var effectiveContainerRegistryName = empty(CONTAINER_REGISTRY_NAME) ? 'claimsfoundryacr${resourceToken}' : CONTAINER_REGISTRY_NAME
+
 var cognitiveServicesOpenAiUserRoleDefinitionId = '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
 var acrPullRoleDefinitionId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 var acrPushRoleDefinitionId = '8311e382-0749-4cb8-b61a-304f252e45ec'
@@ -58,7 +62,7 @@ var foundryProjectManagerRoleDefinitionId = 'eadc314b-1a2d-4efa-be10-5d325db5065
 // --- AI Services ---
 
 resource aiServices 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
-  name: AI_SERVICES_NAME
+  name: effectiveAiServicesName
   location: AZURE_LOCATION
   kind: 'AIServices'
   sku: {
@@ -69,7 +73,7 @@ resource aiServices 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   }
   properties: {
     allowProjectManagement: true
-    customSubDomainName: AI_SERVICES_NAME
+    customSubDomainName: effectiveAiServicesName
     disableLocalAuth: true
     publicNetworkAccess: 'Enabled'
   }
@@ -183,7 +187,7 @@ resource managedIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-
 }
 
 resource containerRegistry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
-  name: CONTAINER_REGISTRY_NAME
+  name: effectiveContainerRegistryName
   location: AZURE_LOCATION
   sku: {
     name: 'Standard'

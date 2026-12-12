@@ -22,9 +22,9 @@ env:
   LOG_ANALYTICS_WORKSPACE_NAME: ${{ vars.LOG_ANALYTICS_WORKSPACE_NAME != '' && vars.LOG_ANALYTICS_WORKSPACE_NAME || 'claims-foundry-logs' }}
   MANAGED_IDENTITY_NAME: ${{ vars.MANAGED_IDENTITY_NAME != '' && vars.MANAGED_IDENTITY_NAME || 'claims-foundry-agent-mi' }}
   AZURE_AI_MODEL_DEPLOYMENT_NAME: ${{ vars.AZURE_AI_MODEL_DEPLOYMENT_NAME != '' && vars.AZURE_AI_MODEL_DEPLOYMENT_NAME || 'gpt-4.1' }}
-  AI_SERVICES_NAME: ${{ vars.AI_SERVICES_NAME != '' && vars.AI_SERVICES_NAME || 'claims-foundry-ai' }}
+  AI_SERVICES_NAME: ${{ vars.AI_SERVICES_NAME }}
   FOUNDRY_PROJECT_NAME: ${{ vars.FOUNDRY_PROJECT_NAME != '' && vars.FOUNDRY_PROJECT_NAME || 'claims-foundry-project' }}
-  CONTAINER_REGISTRY_NAME: ${{ vars.CONTAINER_REGISTRY_NAME != '' && vars.CONTAINER_REGISTRY_NAME || 'claimsfoundryacr' }}
+  CONTAINER_REGISTRY_NAME: ${{ vars.CONTAINER_REGISTRY_NAME }}
 
 jobs:
   ci:
@@ -103,14 +103,6 @@ jobs:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         run: azd auth login --client-id "$AZURE_CLIENT_ID" --tenant-id "$AZURE_TENANT_ID" --federated-credential-provider github
 
-      - name: Validate deployment settings
-        if: steps.azure_credentials.outputs.configured == 'true'
-        run: |
-          if [ -z "${CONTAINER_REGISTRY_NAME}" ]; then
-            echo "::error::Set CONTAINER_REGISTRY_NAME as a GitHub environment variable."
-            exit 1
-          fi
-
       - name: Seed azd environment
         if: steps.azure_credentials.outputs.configured == 'true'
         run: |
@@ -125,9 +117,13 @@ jobs:
           azd env set LOG_ANALYTICS_WORKSPACE_NAME "${LOG_ANALYTICS_WORKSPACE_NAME}" >/dev/null
           azd env set MANAGED_IDENTITY_NAME "${MANAGED_IDENTITY_NAME}" >/dev/null
           azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME "${AZURE_AI_MODEL_DEPLOYMENT_NAME}" >/dev/null
-          azd env set AI_SERVICES_NAME "${AI_SERVICES_NAME}" >/dev/null
+          if [ -n "${AI_SERVICES_NAME}" ]; then
+            azd env set AI_SERVICES_NAME "${AI_SERVICES_NAME}" >/dev/null
+          fi
           azd env set FOUNDRY_PROJECT_NAME "${FOUNDRY_PROJECT_NAME}" >/dev/null
-          azd env set CONTAINER_REGISTRY_NAME "${CONTAINER_REGISTRY_NAME}" >/dev/null
+          if [ -n "${CONTAINER_REGISTRY_NAME}" ]; then
+            azd env set CONTAINER_REGISTRY_NAME "${CONTAINER_REGISTRY_NAME}" >/dev/null
+          fi
 
       - name: Run azd provision
         if: steps.azure_credentials.outputs.configured == 'true'
