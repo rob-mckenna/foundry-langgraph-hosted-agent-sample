@@ -16,7 +16,6 @@ from dotenv import load_dotenv
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_openai import AzureChatOpenAI, ChatOpenAI
-from langgraph.checkpoint.memory import MemorySaver
 
 try:
     from langchain_azure_ai.agents.hosting import ResponsesHostServer
@@ -27,6 +26,9 @@ from claims_agent.azure_auth import build_credential
 from claims_agent.graph import build_graph
 
 load_dotenv()
+
+_TRANSCRIPT_KEY = "claims_transcript"
+_MAX_TRANSCRIPT_MESSAGES = 40
 
 
 class LangGraphHostedAgent:
@@ -77,10 +79,19 @@ class LangGraphHostedAgent:
                 elif hasattr(c, "text"):
                     user_text = c.text
 
-        thread_id = session.service_session_id if session and session.service_session_id else str(uuid.uuid4())
+        session = session or self.create_session()
+        # With history_source="agent" the host only sends the new input, but it persists this
+        # session per response/conversation and reloads it for previous_response_id or
+        # conversation follow-ups. Keeping the transcript in session.state (plain JSON) lets
+        # follow-ups survive restarts and replicas, and forks get the history of their parent.
+        transcript = list(session.state.get(_TRANSCRIPT_KEY, []))
+        history = [
+            HumanMessage(content=item["content"]) if item["role"] == "user" else AIMessage(content=item["content"])
+            for item in transcript
+        ]
         result = self._graph.invoke(
-            {"messages": [HumanMessage(content=user_text)]},
-            config={"configurable": {"thread_id": thread_id}},
+            {"messages": [*history, HumanMessage(content=user_text)]},
+            config={"configurable": {"thread_id": str(uuid.uuid4())}},
         )
 
         response_text = ""
@@ -88,6 +99,9 @@ class LangGraphHostedAgent:
             if isinstance(msg, AIMessage) and msg.content:
                 response_text = msg.content if isinstance(msg.content, str) else str(msg.content)
                 break
+
+        transcript += [{"role": "user", "content": user_text}, {"role": "assistant", "content": response_text}]
+        session.state[_TRANSCRIPT_KEY] = transcript[-_MAX_TRANSCRIPT_MESSAGES:]
 
         return AgentResponse(
             messages=[Message("assistant", [response_text])],
@@ -168,11 +182,11 @@ def build_foundry_model() -> BaseChatModel:
 
 def main() -> None:
     model = build_foundry_model()
-    checkpointer = MemorySaver()
-    graph = build_graph(model=model, checkpointer=checkpointer)
+    # Each turn replays the session transcript, so no LangGraph checkpointer is needed.
+    graph = build_graph(model=model)
     agent = LangGraphHostedAgent(graph)
     port = int(os.environ.get("PORT", "8088"))
-    # The LangGraph checkpointer owns conversation history, not the hosting server.
+    # The agent owns conversation history via the host-persisted AgentSession state.
     ResponsesHostServer(agent, history_source="agent").run(port=port)
 
 

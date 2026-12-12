@@ -74,3 +74,20 @@ def test_build_graph_executes_tool_loop() -> None:
     assert isinstance(final_message, AIMessage)
     assert "CLM-1001" in final_message.content
     assert "approved" in final_message.content
+
+
+def test_build_graph_system_prompt_requires_full_claim_details() -> None:
+    from langchain_core.messages import SystemMessage
+
+    seen = []
+
+    class CapturingModel(DummyToolCallingModel):
+        def invoke(self, messages):
+            seen.append(messages[0])
+            return super().invoke(messages)
+
+    build_graph(model=CapturingModel()).invoke({"messages": [HumanMessage(content="Status of CLM-1001?")]})
+
+    assert isinstance(seen[0], SystemMessage)
+    for detail in ("status", "provider", "service date", "amount"):
+        assert detail in seen[0].content

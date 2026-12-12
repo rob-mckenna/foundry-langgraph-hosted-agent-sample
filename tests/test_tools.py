@@ -38,3 +38,11 @@ def test_get_prior_authorization_status_returns_known_authorization() -> None:
     assert result["found"] is True
     assert result["status"] == "pending"
     assert result["decision_date"] is None
+
+
+def test_lookup_claim_status_summary_includes_provider_date_and_amount() -> None:
+    result = lookup_claim_status.invoke({"claim_id": "CLM-1001"})
+    assert result["summary"] == (
+        "Claim CLM-1001 is approved. Provider: Northwind Family Clinic. "
+        "Service date: 2026-05-10. Amount: $245.30."
+    )
