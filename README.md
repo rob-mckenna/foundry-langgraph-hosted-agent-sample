@@ -116,6 +116,8 @@ foundry-langgraph-hosted-agent-sample\
 ├─ scripts\
 │  ├─ clean-env.sh                     ← azd predeploy hook (posix)
 │  ├─ clean-env.ps1                    ← azd predeploy hook (windows)
+│  ├─ grant-agent-model-access.sh      ← claims-foundry-agent postdeploy hook (posix)
+│  ├─ grant-agent-model-access.ps1     ← claims-foundry-agent postdeploy hook (windows)
 │  └─ register-hosted-agent.sh          ← optional manual registration helper (not used by azd)
 └─ tests\                              ← pytest suite
 ```
@@ -189,7 +191,7 @@ Foundry account/custom-subdomain and ACR names default to stable, resource-group
 
 The root `azure.yaml` is the deployment source of truth. It defines `claims-standalone-agent` and `claims-aca-agent` as Container Apps and `claims-foundry-agent` as a Foundry hosted agent. The Bicep in `infra/bicep/main.bicep` provisions shared Azure resources and the two Container Apps; azd deploys the Foundry hosted agent from `agent.yaml`. Runtime conversation checkpoints are in-memory and reset when the hosting process restarts.
 
-All three services build their container images remotely in the provisioned Azure Container Registry (`docker.remoteBuild: true` in `azure.yaml`), so `azd up` needs neither Docker Desktop nor local access to PyPI. Install or update the Foundry agents azd extension before deploying: `azd extension install azure.ai.agents` or `azd extension upgrade azure.ai.agents` (version 1.3.1 or later). The optional standalone `deploy.sh` path also builds in ACR with `az acr build`, so Docker is only needed for `docker compose`. Remote builds require an identity that can schedule ACR builds (for example Contributor on the registry; `AcrPush` alone is not sufficient). See [deployment troubleshooting](deployment/README.md#local-image-builds-fail-at-pip-install) if a local build is blocked.
+All three services build their container images remotely in the provisioned Azure Container Registry (`docker.remoteBuild: true` in `azure.yaml`), so `azd up` needs neither Docker Desktop nor local access to PyPI. Install or update the Foundry agents azd extension before deploying: `azd extension install azure.ai.agents` or `azd extension upgrade azure.ai.agents` (version 1.3.1 or later). The optional standalone `deploy.sh` path also builds in ACR with `az acr build`, so Docker is only needed for `docker compose`. Remote builds require an identity that can schedule ACR builds (for example Contributor on the registry; `AcrPush` alone is not sufficient). See [deployment troubleshooting](deployment/README.md#local-image-builds-fail-at-pip-install) if a local build is blocked. After deploying the Foundry hosted agent, a `postdeploy` hook grants the agent identity **Cognitive Services OpenAI User** on the Foundry project so it can call the model; the deployer needs Owner, User Access Administrator, or Role Based Access Control Administrator. See [Foundry agent identity model access](deployment/README.md#foundry-agent-identity-model-access).
 
 ## Testing deployed services
 
