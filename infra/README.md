@@ -21,6 +21,8 @@ az deployment group create \
   --parameters @infra/bicep/parameters.json
 ```
 
+`parameters.json` sets only parameters declared in `main.bicep`. It omits the globally unique AI Services and ACR names so Bicep generates resource-group-specific defaults (see below). `main.parameters.json` contains azd `${VAR}` placeholders and is only for azd. The manual deployment creates the Container Apps with a placeholder image; run `azd deploy` to build and deploy the app images.
+
 At runtime, deployed apps use their configured managed identities through `DefaultAzureCredential`. Both Foundry project connections—ACR and Application Insights—use identity-based authentication and store no keys; Application Insights local authentication is disabled. The one remaining shared key is the Log Analytics workspace key used by the Container Apps environment for log ingestion, which Bicep retrieves at deployment time with `listKeys()`. LangGraph uses `MemorySaver`, so conversation state is process-local and not durable across restarts.
 
 ### Resource naming and collision recovery
