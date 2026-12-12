@@ -6,6 +6,8 @@ def test_build_foundry_model_uses_azure_endpoint_and_token_provider(monkeypatch)
 
     sentinel_credential = object()
 
+    monkeypatch.delenv("FOUNDRY_HOSTING_ENVIRONMENT", raising=False)
+
     class DummyAzureChatOpenAI:
         def __init__(self, **kwargs):
             captured["kwargs"] = kwargs
@@ -30,27 +32,55 @@ def test_build_foundry_model_uses_azure_endpoint_and_token_provider(monkeypatch)
     assert callable(captured["kwargs"]["azure_ad_token_provider"])
     assert captured["kwargs"]["azure_ad_token_provider"]() == "token::https://cognitiveservices.azure.com/.default"
 
-def test_build_foundry_model_keeps_project_endpoint_when_foundry_hosted(monkeypatch) -> None:
-    captured = {}
 
-    class DummyAzureChatOpenAI:
-        def __init__(self, **kwargs):
-            captured["kwargs"] = kwargs
+def test_build_foundry_model_uses_project_openai_v1_endpoint_when_foundry_hosted(monkeypatch) -> None:
+    import httpx
+    from langchain_openai import ChatOpenAI
+
+    tokens = iter(["token-1", "token-2"])
+    scopes = []
+    requests = []
+
+    def token_provider_factory(credential, scope):
+        scopes.append(scope)
+        return lambda: next(tokens)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-1",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "gpt-4.1-mini",
+                "choices": [
+                    {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "ok"}}
+                ],
+            },
+        )
 
     monkeypatch.delenv("AZURE_OPENAI_ENDPOINT", raising=False)
     monkeypatch.delenv("FOUNDRY_PROJECT_NAME", raising=False)
     monkeypatch.delenv("AZURE_AI_TOKEN_AUDIENCE", raising=False)
     monkeypatch.setenv("FOUNDRY_HOSTING_ENVIRONMENT", "1")
     monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://acct.services.ai.azure.com/api/projects/my-project/")
+    monkeypatch.setenv("AZURE_AI_MODEL_DEPLOYMENT_NAME", "gpt-4.1-mini")
     monkeypatch.setattr(foundry_app, "build_credential", lambda: object())
-    monkeypatch.setattr(foundry_app, "AzureChatOpenAI", DummyAzureChatOpenAI)
-    monkeypatch.setattr(foundry_app, "get_bearer_token_provider", lambda credential, scope: lambda: f"token::{scope}")
+    monkeypatch.setattr(foundry_app, "get_bearer_token_provider", token_provider_factory)
 
-    foundry_app.build_foundry_model()
+    model = foundry_app.build_foundry_model()
+    assert isinstance(model, ChatOpenAI)
+    model.http_client._transport = httpx.MockTransport(handler)
 
-    assert captured["kwargs"]["azure_endpoint"] == "https://acct.services.ai.azure.com/api/projects/my-project"
-    assert captured["kwargs"]["azure_ad_token_provider"]() == "token::https://ai.azure.com/.default"
+    assert model.invoke("hi").content == "ok"
+    model.invoke("again")
 
+    assert scopes == ["https://ai.azure.com/.default"]
+    assert str(requests[0].url) == "https://acct.services.ai.azure.com/api/projects/my-project/openai/v1/chat/completions"
+    assert requests[0].headers["Authorization"] == "Bearer token-1"
+    assert requests[1].headers["Authorization"] == "Bearer token-2"
+    assert b'"model":"gpt-4.1-mini"' in requests[0].content.replace(b" ", b"")
 
 def test_main_wraps_graph_in_responses_host_server(monkeypatch) -> None:
     captured = {}
