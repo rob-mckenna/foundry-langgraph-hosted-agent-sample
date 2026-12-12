@@ -4,7 +4,7 @@ git
 .squad
 .vscode
 .venv
-pycache
+**/__pycache__
 .pytest_cache
 .mypy_cache
 *.log
@@ -14,3 +14,6 @@ node_modules
 frontend/node_modules
 .env
 .env.*
+**/.env
+**/.env.*
+.mcp.json

@@ -36,7 +36,6 @@ APP_NAME="$3"
 IMAGE_TAG="${4:-latest}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
-LOCAL_IMAGE="${APP_NAME}:${IMAGE_TAG}"
 OPENAI_ROLE_ID='e7332f29-82ae-436f-8842-345e8de50dd3'
 ACR_PULL_ROLE_ID='7f951dda-4ed3-4680-a7ca-43fe172d538d'
 PLACEHOLDER_IMAGE='mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
@@ -45,11 +44,6 @@ WORKSPACE_NAME="${LOG_ANALYTICS_WORKSPACE:-${APP_NAME}-logs}"
 
 require_env AZURE_OPENAI_ENDPOINT
 require_env AZURE_OPENAI_DEPLOYMENT
-
-if ! command -v docker >/dev/null 2>&1; then
-  echo 'docker is required for standalone deployment.' >&2
-  exit 1
-fi
 
 if ! command -v az >/dev/null 2>&1; then
   echo 'Azure CLI is required for standalone deployment.' >&2
@@ -83,11 +77,12 @@ if ! az containerapp env show --name "${ENVIRONMENT_NAME}" --resource-group "${R
     --logs-workspace-key "${WORKSPACE_KEY}" >/dev/null
 fi
 
-az acr login --name "${ACR_NAME}" >/dev/null
-
-docker build -f "${REPO_ROOT}/deployment/standalone/Dockerfile" -t "${LOCAL_IMAGE}" "${REPO_ROOT}"
-docker tag "${LOCAL_IMAGE}" "${FULL_IMAGE}"
-docker push "${FULL_IMAGE}"
+az acr build \
+  --registry "${ACR_NAME}" \
+  --resource-group "${RESOURCE_GROUP}" \
+  --image "${APP_NAME}:${IMAGE_TAG}" \
+  --file "${REPO_ROOT}/deployment/standalone/Dockerfile" \
+  "${REPO_ROOT}"
 
 if [[ "${APP_EXISTS}" == 'false' ]]; then
   az containerapp create \

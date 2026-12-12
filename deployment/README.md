@@ -6,8 +6,8 @@ The repository-root `azure.yaml` is the canonical azd deployment configuration. 
 
 - Azure CLI (`az`) logged in
 - Access to the target Azure subscription and resource group
-- Azure Developer CLI (`azd`) for the complete three-mode deployment, with the `azure.ai.agents` extension (`azd extension install azure.ai.agents`; validated with 1.3.1). The azd path builds images remotely in Azure Container Registry, so Docker is not required for it.
-- For the standalone script only: Docker for the local image build and push, and an existing Azure Container Registry (ACR)
+- Azure Developer CLI (`azd`) for the complete three-mode deployment, with the `azure.ai.agents` extension (`azd extension install azure.ai.agents`; version 1.3.1 or later). The azd path builds images remotely in Azure Container Registry, so Docker is not required for it.
+- For the standalone script only: an existing Azure Container Registry (ACR). The script builds the image remotely with ACR Tasks, so Docker is not required for it either.
 
 ## Standalone Container App
 
@@ -36,13 +36,13 @@ deployment/standalone/deploy.sh <resource-group> <acr-name> <app-name> [image-ta
 
 What the script does:
 
-1. builds the standalone Docker image from `deployment/standalone/Dockerfile`
-2. tags it for your ACR
-3. pushes it to ACR
-4. creates or reuses a Container Apps environment
-5. creates or updates the Container App
-6. injects `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT`
-7. optionally assigns the `Cognitive Services OpenAI User` role to the app identity
+1. creates or reuses a Container Apps environment
+2. builds the standalone image from `deployment/standalone/Dockerfile` in your ACR with `az acr build` (ACR Tasks), so no local Docker is needed
+3. creates or updates the Container App
+4. injects `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT`
+5. optionally assigns the `Cognitive Services OpenAI User` role to the app identity
+
+The identity running the script must be able to schedule ACR builds, for example Contributor on the registry; `AcrPush` alone is not sufficient. The script has no local build fallback: if ACR Tasks are disallowed for the registry (for example `TasksOperationsNotAllowed`), the build fails.
 
 ## Deploy all three modes with azd
 
@@ -74,10 +74,10 @@ Get-WinEvent -LogName 'Microsoft-Windows-Windows Defender/Operational' -FilterXP
 If a remote build fails:
 
 - azd falls back to a local Docker or Podman build only when ACR cannot schedule the build because ACR Tasks are unavailable (`TasksOperationsNotAllowed`, usually caused by subscription eligibility or policy). On a machine with this block, that fallback hits the same `pip install` failure. Other remote failures, such as Dockerfile or dependency errors, are reported directly without a local fallback. See [remote builds](https://learn.microsoft.com/azure/developer/azure-developer-cli/remote-builds#fallback-to-a-local-build).
-- The signed-in identity, or the OIDC identity in CI, must be able to upload source to and schedule runs on the registry. For example, it can hold Contributor on the registry or resource group.
+- The signed-in identity, or the OIDC identity in CI, must be able to upload source to and schedule ACR build runs on the registry, for example Contributor on the registry or resource group. `AcrPush` alone is not sufficient, because it does not grant permission to schedule ACR builds.
 - Setting `docker.remoteBuild: false` returns a service to local builds. Those require local Docker and approved access to both `pypi.org` and `files.pythonhosted.org`.
 
-Do not disable TLS verification, add `--trusted-host`, downgrade dependencies to avoid the endpoint, or copy private certificates or proxy credentials into the image. If you need local builds, for example for `docker compose` or `deployment/standalone/deploy.sh`, which still builds locally, ask your security administrator for an approved Network Protection exception. Share only redacted diagnostics.
+Do not disable TLS verification, add `--trusted-host`, downgrade dependencies to avoid the endpoint, or copy private certificates or proxy credentials into the image. If you need local builds, for example for `docker compose`, ask your security administrator for an approved Network Protection exception. Share only redacted diagnostics.
 
 ## GitHub Actions automation
 
