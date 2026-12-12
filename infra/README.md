@@ -45,11 +45,11 @@ azd env set CONTAINER_REGISTRY_NAME <your-available-alphanumeric-registry-name>
 
 **Existing deployments:** changing a resource name can create a new account/project or registry; it does not rename the existing resource or migrate its data, images, or agent registrations. Before provisioning an existing deployment, pin its actual current names with the commands above. For deployments that already own the former defaults, that means `azd env set AI_SERVICES_NAME claims-foundry-ai` and `azd env set CONTAINER_REGISTRY_NAME claimsfoundryacr`. Do not pin a name owned by another deployment to work around a collision. Review the preview for unintended changes.
 
-**Retry the reported failed deployment:** the selected azd environment is `foundry-langgraph-hosted-agent-sample`, targeting `rg-foundry-lg-agent-demo1`; it has a stored `AI_SERVICES_NAME=claims-foundry-ai`. After applying this fix, clear that stale override to use the scoped default. From the repository root:
+**Recover from a name collision:** if an azd environment has a stale stored `AI_SERVICES_NAME` or `CONTAINER_REGISTRY_NAME` (for example a former default that another deployment owns), clear it to use the scoped defaults. From the repository root, replacing the placeholders with your values:
 
 ```powershell
-azd env select foundry-langgraph-hosted-agent-sample
-azd env set AZURE_RESOURCE_GROUP rg-foundry-lg-agent-demo1
+azd env select <env-name>
+azd env set AZURE_RESOURCE_GROUP <resource-group>
 azd env unset AI_SERVICES_NAME CONTAINER_REGISTRY_NAME --force
 azd provision --preview
 # Only after reviewing a successful preview:
@@ -57,6 +57,15 @@ azd up
 ```
 
 Clearing an unset name may produce a harmless warning. These commands do not delete or purge resources; do not delete an unfamiliar account to reclaim its domain. If intentionally preserving an already provisioned account or registry in this resource group, set its verified current name instead of clearing that override.
+
+**Recreated resource groups and soft delete:** the generated names depend only on the resource group ID, so deleting and recreating a resource group with the same name in the same subscription produces the same generated names. A deleted AI Services account is soft-deleted and keeps reserving its name and custom subdomain, so provisioning into the recreated resource group can fail with `CustomDomainInUse` or a similar conflict. Either purge the soft-deleted account, if it is yours and you no longer need it, or use a new resource group name:
+
+```powershell
+az cognitiveservices account list-deleted --query "[].{name:name, location:location}" --output table
+az cognitiveservices account purge --name <name> --resource-group <resource-group> --location <location>
+```
+
+Purging is permanent.
 
 `--preview` is supported by azd 1.40.2 (`azd provision --help`). It may require Azure credentials and performs a cloud-side preview; `azd up` then provisions and deploys. Local Bicep compilation does not prove global name availability, soft-delete reservations, permissions, region/model availability, or quota. If a generated name is still reserved, use an available explicit override and preview again.
 

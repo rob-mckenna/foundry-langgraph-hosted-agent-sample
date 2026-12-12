@@ -10,7 +10,8 @@ permissions:
 env:
   STANDALONE_IMAGE_NAME: claims-standalone-api
   ACA_HOSTED_IMAGE_NAME: claims-aca-agent
-  ACR_NAME: ${{ vars.CONTAINER_REGISTRY_NAME != '' && vars.CONTAINER_REGISTRY_NAME || 'claimsfoundryacr' }}
+  ACR_NAME: ${{ vars.CONTAINER_REGISTRY_NAME }}
+  AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
 
 jobs:
   build-and-push:
@@ -44,6 +45,21 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Discover Azure Container Registry
+        if: steps.azure_credentials.outputs.configured == 'true' && env.ACR_NAME == ''
+        run: |
+          if [ -z "${AZURE_RESOURCE_GROUP}" ]; then
+            echo "::error::Set CONTAINER_REGISTRY_NAME, or set AZURE_RESOURCE_GROUP so the registry can be discovered, as a GitHub environment variable."
+            exit 1
+          fi
+          registries="$(az acr list --resource-group "${AZURE_RESOURCE_GROUP}" --query "[].name" --output tsv)"
+          count="$(printf '%s\n' "${registries}" | grep -c . || true)"
+          if [ "${count}" -ne 1 ]; then
+            echo "::error::Expected exactly one Azure Container Registry in resource group ${AZURE_RESOURCE_GROUP}, found ${count}. Set CONTAINER_REGISTRY_NAME as a GitHub environment variable."
+            exit 1
+          fi
+          echo "ACR_NAME=${registries}" >> "$GITHUB_ENV"
 
       - name: Resolve ACR login server
         if: steps.azure_credentials.outputs.configured == 'true'

@@ -64,7 +64,7 @@ azd up
 The repository now includes two GitHub Actions workflows for Azure delivery with **OIDC/federated credentials only** — no API keys in code or configuration, and no client secrets:
 
 - `.github/workflows/deploy.yml` runs only when started manually with `workflow_dispatch`. It runs lint and tests, then provisions and deploys all three root `azure.yaml` services with azd from the repository root when `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` are configured. If any of those OIDC secrets is missing, it skips deployment with a notice instead of failing, so forks do not fail.
-- `.github/workflows/build-image.yml` separately builds and pushes the standalone and ACA-hosted/Foundry-hosted images to ACR when run manually via `workflow_dispatch` from the Actions tab (`gh workflow run build-image.yml`). If `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, or `AZURE_SUBSCRIPTION_ID` is not configured, it skips the Azure login and image push steps with a notice.
+- `.github/workflows/build-image.yml` separately builds and pushes the standalone and ACA-hosted/Foundry-hosted images to ACR when run manually via `workflow_dispatch` from the Actions tab (`gh workflow run build-image.yml`). If `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, or `AZURE_SUBSCRIPTION_ID` is not configured, it skips the Azure login and image push steps with a notice. It pushes to the registry named by `CONTAINER_REGISTRY_NAME`; when that variable is unset, it discovers the single registry in `AZURE_RESOURCE_GROUP` and fails if that resource group contains zero or several registries.
 
 ### Required GitHub environment secrets
 

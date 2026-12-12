@@ -21,10 +21,12 @@ param MANAGED_IDENTITY_NAME string = 'claims-foundry-agent-mi'
 @description('Placeholder container image (replaced by azd deploy).')
 param CONTAINER_IMAGE string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
-@description('Name for the Azure Container Registry. Empty uses a stable resource-group-specific name.')
+@description('Name for the Azure Container Registry: 5-50 alphanumeric characters, globally unique. Empty uses a stable resource-group-specific name.')
+@maxLength(50)
 param CONTAINER_REGISTRY_NAME string = ''
 
-@description('Name and custom subdomain for the Azure AI Services account. Empty uses a stable resource-group-specific name.')
+@description('Name and custom subdomain for the Azure AI Services account: 2-64 alphanumeric characters or hyphens, starting and ending with an alphanumeric character; the subdomain is globally unique. Empty uses a stable resource-group-specific name.')
+@maxLength(64)
 param AI_SERVICES_NAME string = ''
 
 @description('Name for the Microsoft Foundry project.')
