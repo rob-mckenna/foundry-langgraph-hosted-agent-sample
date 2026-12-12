@@ -10,6 +10,7 @@ services:
         language: python
         docker:
             path: deployment/aca-hosted/Dockerfile
+            remoteBuild: true
     claims-foundry-agent:
         project: .
         host: azure.ai.agent
@@ -17,7 +18,7 @@ services:
         $ref: ./agent.yaml
         docker:
             path: deployment/aca-hosted/Dockerfile
-            remoteBuild: false
+            remoteBuild: true
         env:
             AZURE_AI_MODEL_DEPLOYMENT_NAME: ${AZURE_AI_MODEL_DEPLOYMENT_NAME}
             USE_MANAGED_IDENTITY: "true"
@@ -27,6 +28,7 @@ services:
         language: python
         docker:
             path: deployment/standalone/Dockerfile
+            remoteBuild: true
 infra:
     provider: bicep
     path: infra/bicep
