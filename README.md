@@ -16,6 +16,53 @@ The assistant acts as a **Claims Processing Assistant** for a health insurance p
 
 All answers use deterministic mock data so the demo stays stable and repeatable.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    client["User / client"]
+
+    subgraph aca["Azure Container Apps environment"]
+        standalone["Standalone app<br/>FastAPI POST /chat<br/>in-memory MemorySaver"]
+        acahosted["ACA-hosted agent<br/>POST /responses<br/>bearer token sent"]
+    end
+
+    subgraph foundry["Microsoft Foundry"]
+        hosted["Foundry hosted agent<br/>project Responses endpoint<br/>same image as ACA-hosted"]
+        subgraph aiservices["Azure AI Services account + project"]
+            model["gpt-4.1 deployment"]
+        end
+    end
+
+    subgraph core["Shared agent core - src/claims_agent"]
+        claimsgraph["LangGraph claims agent"]
+        tools["Mock claim tools<br/>claims, eligibility, benefits, prior auth"]
+    end
+
+    acr["Azure Container Registry<br/>azd remote build"]
+    logs["Log Analytics + App Insights"]
+
+    client -->|"/chat"| standalone
+    client -->|"/responses"| acahosted
+    client -->|"Foundry Responses API"| hosted
+
+    standalone --> claimsgraph
+    acahosted --> claimsgraph
+    hosted --> claimsgraph
+    claimsgraph --> tools
+
+    claimsgraph -->|"account endpoint, managed identity"| model
+    hosted -.->|"Foundry path: project /openai/v1, agent identity"| model
+
+    acr -.->|"image pull"| standalone
+    acr -.->|"image pull"| acahosted
+    acr -.->|"image pull"| hosted
+    aca -.->|"logs"| logs
+    hosted -.->|"telemetry"| logs
+```
+
+All three entry points wrap the same LangGraph claims agent and mock tools; only the host differs. Neither ACA app enforces app-level auth on ingress (the ACA-hosted test call sends a bearer token, but nothing validates it), so protect ingress separately. The standalone app and ACA-hosted agent call `gpt-4.1` on the Azure AI Services account endpoint, while the Foundry hosted agent uses the project-scoped `/openai/v1` endpoint. Every model call uses Entra tokens from `DefaultAzureCredential` (managed identity in Azure, `az login` locally) with no API keys; `azd` builds images remotely in ACR, and logs flow to Log Analytics. The standalone app keeps history in an in-memory `MemorySaver`, and the Responses hosts keep it in `AgentSession.state`.
+
 ## Three deployment modes
 
 | | Standalone | ACA-Hosted | Foundry Hosted Agent |
