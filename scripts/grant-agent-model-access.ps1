@@ -39,6 +39,12 @@ if ($LASTEXITCODE -ne 0) {
     Write-Error "Failed to list role assignments at $scope."
     exit 1
 }
+$existing = "$existing".Trim()
+if (-not $existing) { $existing = "0" }
+if ($existing -notmatch '^\d+$') {
+    Write-Error "Unexpected role assignment count '$existing' from az role assignment list."
+    exit 1
+}
 if ([int]$existing -gt 0) {
     Write-Host "Agent identity $principalId already has Cognitive Services OpenAI User on the Foundry project."
     exit 0

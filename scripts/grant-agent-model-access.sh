@@ -42,7 +42,15 @@ if ! EXISTING=$(az role assignment list --scope "$SCOPE" --role "$ROLE_ID" \
   echo "ERROR: Failed to list role assignments at $SCOPE." >&2
   exit 1
 fi
-if [ "${EXISTING:-0}" -gt 0 ]; then
+# Strip whitespace/CR (Git Bash) so the integer test cannot fail on "1\r" or blank output.
+EXISTING=$(printf '%s' "$EXISTING" | tr -d '[:space:]')
+case "${EXISTING:=0}" in
+  *[!0-9]*)
+    echo "ERROR: Unexpected role assignment count '$EXISTING' from az role assignment list." >&2
+    exit 1
+    ;;
+esac
+if [ "$EXISTING" -gt 0 ]; then
   echo "Agent identity $PRINCIPAL_ID already has Cognitive Services OpenAI User on the Foundry project."
   exit 0
 fi
