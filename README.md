@@ -70,7 +70,7 @@ All three entry points wrap the same LangGraph claims agent and mock tools; only
 | **Framework** | FastAPI | Agent Framework + Foundry Hosting adapter | Agent Framework + Foundry Hosting adapter |
 | **Protocol** | Custom `/chat` + `/chat/history` | OpenAI Responses API (`/responses`) | OpenAI Responses API (`/responses`) |
 | **Auth to caller** | None (open endpoint) | No app-level auth; protect ingress separately | Foundry platform authentication |
-| **Model connection** | Direct Azure OpenAI endpoint | Via Foundry project (account-level access) | Via Foundry project (project-scoped access) |
+| **Model connection** | Direct Azure OpenAI endpoint | Account endpoint derived from Foundry project endpoint | Via Foundry project (project-scoped access) |
 | **Identity** | User-assigned managed identity | User-assigned managed identity | Platform-managed agent identity |
 | **Infrastructure** | Azure Container Apps (you manage) | Azure Container Apps (you manage) | Foundry Agent Service (platform manages) |
 | **Session management** | Client provides `thread_id` | Runtime session ID maps to a LangGraph thread | Runtime session ID maps to a LangGraph thread |
@@ -84,7 +84,7 @@ FastAPI + LangGraph on Azure Container Apps, calling Azure OpenAI directly.
 - Endpoints: `POST /chat`, `GET /chat/history`
 
 ### Mode 2 — ACA-Hosted
-Agent Framework + LangGraph on Azure Container Apps, calling models via a Microsoft Foundry project endpoint.
+Agent Framework + LangGraph on Azure Container Apps. It is configured with a Microsoft Foundry project endpoint (FOUNDRY_PROJECT_ENDPOINT), and src/aca_hosted/app.py strips that to the AI Services account endpoint and calls the model there with the app's user-assigned managed identity.
 - Entry point: `src\aca_hosted\app.py`
 - Port: `8088`
 - Endpoint: `POST /responses` (OpenAI Responses protocol)
@@ -108,19 +108,20 @@ So are `tools.py`, `prompts.py`, `state.py`, and the deterministic sample data. 
 | What changes | Details |
 |---|---|
 | Host file | `standalone_api/app.py` → `aca_hosted/app.py` |
-| Model connection | Direct `AzureOpenAI` client → `AIProjectClient` via Foundry project endpoint |
+| Model connection | `AzureChatOpenAI` on `AZURE_OPENAI_ENDPOINT` → `AzureChatOpenAI` on the account endpoint derived from `FOUNDRY_PROJECT_ENDPOINT` |
 | Protocol | `/chat` REST → `/responses` (OpenAI Responses API) |
 | Session management | Client-supplied `thread_id` → automatic `agent_session_id` |
-| New code | `LangGraphHostedAgent` adapter (~60 lines) + `ResponsesHostServer(agent)` wrapper |
+| New code | `LangGraphHostedAgent` adapter (under 100 lines) + `ResponsesHostServer(agent)` wrapper |
 
 **ACA-Hosted → Foundry Hosted Agent**
 
 | What changes | Details |
 |---|---|
-| Infrastructure | You manage the Container App | Platform manages the agent runtime |
-| Auth | No app-level auth; protect ingress separately | Foundry platform authenticates callers; the agent uses its configured identity |
+| Infrastructure | You manage the Container App → the platform manages the agent runtime |
+| Auth | No app-level auth (protect ingress separately) → Foundry authenticates callers; the agent runs under its own platform-managed identity |
+| Model access | The agent identity calls the project-scoped `/openai/v1` endpoint with an `https://ai.azure.com` token. The `postdeploy` hook (scripts/grant-agent-model-access.sh / .ps1) grants it Cognitive Services OpenAI User on the project, because the identity does not exist until deployment. |
 | Code | None — same Dockerfile, same `aca_hosted/app.py` |
-| Extras | Add `agent.yaml`; root `azd up` deploys the hosted agent with the two Container Apps |
+| Extras | Add `agent.yaml`; root `azd up` deploys the hosted agent with the two Container Apps, plus the postdeploy role grant above |
 
 The migration narrative: **start standalone → connect to a Foundry project → let Foundry host it**. Each step is incremental. The graph never changes.
 
