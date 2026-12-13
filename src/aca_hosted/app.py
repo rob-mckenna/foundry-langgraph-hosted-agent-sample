@@ -1,6 +1,7 @@
+import asyncio
 import os
 import uuid
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Generator, Mapping
 from typing import Any
 
 import httpx
@@ -29,6 +30,12 @@ load_dotenv()
 
 _TRANSCRIPT_KEY = "claims_transcript"
 _MAX_TRANSCRIPT_MESSAGES = 40
+# Default token audiences. The project-scoped OpenAI v1 endpoint used by Foundry hosted agents
+# requires ai.azure.com tokens; account-level Azure OpenAI endpoints (ACA-hosted, managed
+# identity) require cognitiveservices tokens. Each path has its own override variable so that
+# overriding one never silently breaks the other.
+_FOUNDRY_PROJECT_AUDIENCE = "https://ai.azure.com/.default"
+_AZURE_OPENAI_AUDIENCE = "https://cognitiveservices.azure.com/.default"
 
 
 class LangGraphHostedAgent:
@@ -84,12 +91,14 @@ class LangGraphHostedAgent:
         # session per response/conversation and reloads it for previous_response_id or
         # conversation follow-ups. Keeping the transcript in session.state (plain JSON) lets
         # follow-ups survive restarts and replicas, and forks get the history of their parent.
+        # Only user and final assistant text is replayed; tool calls and tool results are not
+        # stored, so follow-ups re-run tools when they need fresh data.
         transcript = list(session.state.get(_TRANSCRIPT_KEY, []))
         history = [
             HumanMessage(content=item["content"]) if item["role"] == "user" else AIMessage(content=item["content"])
             for item in transcript
         ]
-        result = self._graph.invoke(
+        result = await self._graph.ainvoke(
             {"messages": [*history, HumanMessage(content=user_text)]},
             config={"configurable": {"thread_id": str(uuid.uuid4())}},
         )
@@ -100,7 +109,9 @@ class LangGraphHostedAgent:
                 response_text = msg.content if isinstance(msg.content, str) else str(msg.content)
                 break
 
-        transcript += [{"role": "user", "content": user_text}, {"role": "assistant", "content": response_text}]
+        transcript.append({"role": "user", "content": user_text})
+        if response_text:
+            transcript.append({"role": "assistant", "content": response_text})
         session.state[_TRANSCRIPT_KEY] = transcript[-_MAX_TRANSCRIPT_MESSAGES:]
 
         return AgentResponse(
@@ -121,8 +132,14 @@ class _BearerTokenAuth(httpx.Auth):
     def __init__(self, token_provider: Callable[[], str]) -> None:
         self._token_provider = token_provider
 
-    def auth_flow(self, request: httpx.Request):
+    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
         request.headers["Authorization"] = f"Bearer {self._token_provider()}"
+        yield request
+
+    async def async_auth_flow(self, request: httpx.Request) -> AsyncGenerator[httpx.Request, httpx.Response]:
+        # The sync credential may do network I/O on refresh; keep it off the event loop.
+        token = await asyncio.to_thread(self._token_provider)
+        request.headers["Authorization"] = f"Bearer {token}"
         yield request
 
 
@@ -146,7 +163,7 @@ def build_foundry_model() -> BaseChatModel:
     credential = build_credential()
 
     if is_foundry_hosted and "/api/projects" in raw_endpoint:
-        audience = os.environ.get("AZURE_AI_TOKEN_AUDIENCE", "https://ai.azure.com/.default")
+        audience = os.environ.get("AZURE_AI_TOKEN_AUDIENCE", _FOUNDRY_PROJECT_AUDIENCE)
         auth = _BearerTokenAuth(get_bearer_token_provider(credential, audience))
         return ChatOpenAI(
             model=deployment,
@@ -169,9 +186,8 @@ def build_foundry_model() -> BaseChatModel:
 
     api_version = os.environ.get("AZURE_AI_API_VERSION", "2024-10-21")
     # Managed identities on account-level endpoints require the cognitiveservices audience.
-    audience = os.environ.get(
-        "AZURE_AI_TOKEN_AUDIENCE", "https://cognitiveservices.azure.com/.default"
-    )
+    # AZURE_AI_TOKEN_AUDIENCE only applies to the Foundry project v1 path above.
+    audience = os.environ.get("AZURE_OPENAI_TOKEN_AUDIENCE", _AZURE_OPENAI_AUDIENCE)
     token_provider = get_bearer_token_provider(credential, audience)
     return AzureChatOpenAI(
         azure_endpoint=endpoint,
@@ -180,14 +196,16 @@ def build_foundry_model() -> BaseChatModel:
         azure_ad_token_provider=token_provider,
     )
 
-def main() -> None:
-    model = build_foundry_model()
+
+def create_server(**server_kwargs: Any) -> ResponsesHostServer:
     # Each turn replays the session transcript, so no LangGraph checkpointer is needed.
-    graph = build_graph(model=model)
-    agent = LangGraphHostedAgent(graph)
-    port = int(os.environ.get("PORT", "8088"))
+    graph = build_graph(model=build_foundry_model())
     # The agent owns conversation history via the host-persisted AgentSession state.
-    ResponsesHostServer(agent, history_source="agent").run(port=port)
+    return ResponsesHostServer(LangGraphHostedAgent(graph), history_source="agent", **server_kwargs)
+
+
+def main() -> None:
+    create_server().run(port=int(os.environ.get("PORT", "8088")))
 
 
 if __name__ == "__main__":

@@ -89,5 +89,5 @@ def test_build_graph_system_prompt_requires_full_claim_details() -> None:
     build_graph(model=CapturingModel()).invoke({"messages": [HumanMessage(content="Status of CLM-1001?")]})
 
     assert isinstance(seen[0], SystemMessage)
-    for detail in ("status", "provider", "service date", "amount"):
-        assert detail in seen[0].content
+    # "status" alone appears elsewhere in the prompt, so check the full instruction.
+    assert "always state the claim status, provider, service date, and amount" in seen[0].content

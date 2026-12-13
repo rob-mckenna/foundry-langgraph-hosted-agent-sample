@@ -2,8 +2,32 @@
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
+    "AZURE_LOCATION": {
+      "value": "${AZURE_LOCATION}"
+    },
+    "STANDALONE_CONTAINER_APP_NAME": {
+      "value": "${STANDALONE_CONTAINER_APP_NAME=claims-standalone-agent}"
+    },
+    "ACA_HOSTED_CONTAINER_APP_NAME": {
+      "value": "${ACA_HOSTED_CONTAINER_APP_NAME=claims-aca-agent}"
+    },
+    "CONTAINER_APPS_ENVIRONMENT_NAME": {
+      "value": "${CONTAINER_APPS_ENVIRONMENT_NAME=claims-foundry-env}"
+    },
+    "LOG_ANALYTICS_WORKSPACE_NAME": {
+      "value": "${LOG_ANALYTICS_WORKSPACE_NAME=claims-foundry-logs}"
+    },
+    "MANAGED_IDENTITY_NAME": {
+      "value": "${MANAGED_IDENTITY_NAME=claims-foundry-agent-mi}"
+    },
+    "AZURE_AI_MODEL_DEPLOYMENT_NAME": {
+      "value": "${AZURE_AI_MODEL_DEPLOYMENT_NAME=gpt-4.1}"
+    },
     "AI_SERVICES_NAME": {
       "value": "${AI_SERVICES_NAME}"
+    },
+    "FOUNDRY_PROJECT_NAME": {
+      "value": "${FOUNDRY_PROJECT_NAME=claims-foundry-project}"
     },
     "CONTAINER_REGISTRY_NAME": {
       "value": "${CONTAINER_REGISTRY_NAME}"

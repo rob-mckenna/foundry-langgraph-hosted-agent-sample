@@ -5,7 +5,7 @@ This repository keeps Azure infrastructure in `infra/` with the Bicep implementa
 ## Layout
 
 - `bicep/main.bicep` - root azd/Bicep deployment for the shared resources and Container Apps
-- `bicep/main.parameters.json` - azd mappings for optional Foundry account and ACR name overrides
+- `bicep/main.parameters.json` - azd mappings from azd environment variables (location, resource names, model deployment name) to `main.bicep` parameters
 - `bicep/parameters.json` - example parameter values for manual Bicep deployments
 
 ## Bicep / azd
@@ -38,7 +38,7 @@ With no override (or an empty override), Bicep now uses:
 
 `<token>` is the full 13-character `uniqueString(resourceGroup().id)`. It stays stable for retries in the same subscription and resource group, and changes for a different subscription or resource group. Two azd environments targeting the same resource group intentionally share these defaults. Other resource names are unchanged.
 
-`main.parameters.json` maps the two name inputs to azd environment variables; the separate `parameters.json` manual example is not loaded by azd. Previously no azd parameter mapping existed, so setting these environment variables alone did not override the Bicep defaults. Explicit nonempty names are now passed through unchanged, including the account custom subdomain:
+`main.parameters.json` maps these two name inputs (and the other resource-name, location, and model deployment settings used by `deploy.yml`) to azd environment variables; the separate `parameters.json` manual example is not loaded by azd. Previously no azd parameter mapping existed, so setting these environment variables alone did not override the Bicep defaults. Explicit nonempty names are now passed through unchanged, including the account custom subdomain:
 
 ```powershell
 azd env set AI_SERVICES_NAME <your-available-account-name>

@@ -58,8 +58,6 @@ var acrPushRoleDefinitionId = '8311e382-0749-4cb8-b61a-304f252e45ec'
 var monitoringMetricsPublisherRoleDefinitionId = '3913510d-42f4-4e42-8a64-420c390055eb'
 // Foundry User (formerly Azure AI User) — required for project identity to access account
 var foundryUserRoleDefinitionId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
-// Foundry Project Manager — required to deploy hosted agents
-var foundryProjectManagerRoleDefinitionId = 'eadc314b-1a2d-4efa-be10-5d325db5065e'
 
 // --- AI Services ---
 

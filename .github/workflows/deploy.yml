@@ -107,6 +107,8 @@ jobs:
         if: steps.azure_credentials.outputs.configured == 'true'
         run: |
           azd env select "${AZURE_ENV_NAME}" >/dev/null 2>&1 || azd env new "${AZURE_ENV_NAME}" --no-prompt >/dev/null
+          # infra/bicep/main.parameters.json maps these names to main.bicep parameters;
+          # AZURE_RESOURCE_GROUP is read by azd itself to select the target resource group.
           azd env set AZURE_LOCATION "${AZURE_LOCATION}" >/dev/null
           if [ -n "${AZURE_RESOURCE_GROUP}" ]; then
             azd env set AZURE_RESOURCE_GROUP "${AZURE_RESOURCE_GROUP}" >/dev/null
