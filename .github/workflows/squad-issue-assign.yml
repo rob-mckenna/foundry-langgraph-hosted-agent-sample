@@ -17,7 +17,7 @@ permissions:
 jobs:
   assign-work:
     # Only trigger on squad:{member} labels (not the base "squad" label)
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.label.name, 'squad:')
+    if: github.repository == 'rob-mckenna/foundry-langgraph-hosted-agent-sample' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.label.name, 'squad:'))
     runs-on: ubuntu-latest
     steps:
       - name: Require Copilot assignment token

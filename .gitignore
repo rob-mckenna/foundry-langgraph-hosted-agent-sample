@@ -52,3 +52,6 @@ Thumbs.db
 .squad/memory/
 .squad/identity/
 # /Squad: state owned by squad-state branch
+
+# Squad upgrade backups
+*.local-backup

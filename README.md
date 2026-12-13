@@ -2,6 +2,8 @@
 
 One LangGraph-powered claims inquiry assistant. Three hosting surfaces. The agent core is identical across all three.
 
+> **Note:** `.squad/`, `.github/agents/`, `.github/skills/`, `.copilot/`, `.mcp.json`, `SQUAD_BOOTSTRAP.md`, and the `squad-*.yml` workflows are for contributors using Squad. You don't need them to run the demo. See [Working with Squad](#working-with-squad).
+
 ## Use case
 
 The assistant acts as a **Claims Processing Assistant** for a health insurance payor. It can:
@@ -145,6 +147,14 @@ USE_MANAGED_IDENTITY=false
 > **Docker note:** Both Dockerfiles use `python:3.12-slim` and install neither Azure CLI nor Azure Developer CLI. `DefaultAzureCredential` (azure-identity >= 1.20) includes Azure CLI and Azure Developer CLI credentials, but a local container cannot reuse your host's `az login` or `azd auth login` session without image or code changes. For local development with no API keys in code or configuration, sign in with `az login` or `azd auth login` and run the API directly on the host using the local development commands below. `docker compose up --build` still builds and starts the container, but model calls require an Azure identity available inside the container.
 >
 > **Managed identity note:** local machines and local Docker containers cannot use Azure IMDS at `169.254.169.254`. Leave `USE_MANAGED_IDENTITY=false` for local development. Azure deployments set `USE_MANAGED_IDENTITY=true` so the app can use the configured Container Apps or Foundry Hosted Agent identity.
+
+## Prerequisites
+
+- **Tools:** [Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd) (`azd`, tested with 1.40.2) with the `azure.ai.agents` extension 1.3.1 or later; Azure CLI (`az`) with Bicep; Python 3.11+ for local runs and tests. Docker is not required because images build remotely in Azure Container Registry.
+- **Azure permissions:** Owner, or Contributor plus User Access Administrator or Role Based Access Control Administrator, on the target subscription or resource group, because deployment creates role assignments. The identity also needs rights to run ACR builds. The `postdeploy` hook uses `az`, so run `az login` on the same tenant and subscription as azd.
+- **Region and quota:** a region that supports Foundry hosted agents (tested in `eastus2`) with quota for a `gpt-4.1` deployment at capacity 10 (thousand tokens per minute).
+
+See [deployment/README.md](deployment/README.md) and [infra/README.md](infra/README.md) for details.
 
 ## Local development
 
