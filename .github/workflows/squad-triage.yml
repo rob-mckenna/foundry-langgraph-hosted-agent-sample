@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   triage:
-    if: github.event.label.name == 'squad'
+    if: github.repository == 'rob-mckenna/foundry-langgraph-hosted-agent-sample' && (github.event.label.name == 'squad')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 #v4
