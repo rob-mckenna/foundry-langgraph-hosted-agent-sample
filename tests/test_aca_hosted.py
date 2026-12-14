@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -48,10 +49,14 @@ def test_langgraph_config_resolves_with_hosting_cli(monkeypatch, mock_llm):
 def test_host_launch_paths_use_privacy_safe_server(monkeypatch, mock_llm):
     env = yaml.safe_load((ROOT / "agent.yaml").read_text())
     assert env["startupCommand"] == "python -m aca_hosted.server --protocol responses"
-    assert '"aca_hosted.server", "--protocol", "responses"' in (
-        ROOT / "deployment" / "aca-hosted" / "Dockerfile"
-    ).read_text()
-    assert "'aca_hosted.server'" in (ROOT / "infra" / "bicep" / "main.bicep").read_text()
+    dockerfile = (ROOT / "deployment" / "aca-hosted" / "Dockerfile").read_text()
+    commands = [line.partition(" ")[2] for line in dockerfile.splitlines() if line.startswith("CMD ")]
+    assert len(commands) == 1
+    assert json.loads(commands[0]) == ["python", "-m", "aca_hosted.server", "--protocol", "responses"]
+    bicep = (ROOT / "infra" / "bicep" / "main.bicep").read_text()
+    container = bicep.split("name: 'aca-hosted-agent'", 1)[1].split("\n      ]\n      scale:", 1)[0]
+    assert "image: CONTAINER_IMAGE" in container
+    assert not re.search(r"(?m)^\s*command\s*:", container)
     monkeypatch.delenv("APPLICATIONINSIGHTS_CONNECTION_STRING", raising=False)
     monkeypatch.setattr(foundry_app, "build_foundry_model", lambda: mock_llm)
     host = Mock()
@@ -94,7 +99,12 @@ def test_create_graph_tracing_is_opt_in_without_content(monkeypatch, mock_llm, c
 
 
 def test_deployed_hosts_disable_content_recording():
-    env = yaml.safe_load((ROOT / "agent.yaml").read_text())["env"]
+    agent = yaml.safe_load((ROOT / "agent.yaml").read_text())
+    service = yaml.safe_load((ROOT / "azure.yaml").read_text())["services"]["claims-foundry-agent"]
+    assert service["$ref"] == "./agent.yaml"
+    assert "env" not in agent
+    env = service["env"]
+    assert env["PYTHONNOUSERSITE"] == "1"
     bicep = (ROOT / "infra" / "bicep" / "main.bicep").read_text()
     dockerfile = (ROOT / "deployment" / "aca-hosted" / "Dockerfile").read_text()
     for key in ("AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED", "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"):
@@ -102,9 +112,6 @@ def test_deployed_hosts_disable_content_recording():
         assert f"name: '{key}'\n              value: 'false'" in bicep
         assert f"{key}=false" in dockerfile
     assert "APPLICATIONINSIGHTS_AUTH_MODE" not in env
-    assert "APPLICATIONINSIGHTS_AUTH_MODE" not in yaml.safe_load(
-        (ROOT / "azure.yaml").read_text()
-    )["services"]["claims-foundry-agent"]["env"]
 
 
 def test_host_initialization_disables_content_even_if_previously_enabled():

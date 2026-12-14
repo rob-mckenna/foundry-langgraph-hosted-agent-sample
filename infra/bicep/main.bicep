@@ -129,9 +129,6 @@ resource contentSafetyPolicy 'Microsoft.CognitiveServices/accounts/raiPolicies@2
 resource modelDeployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   parent: aiServices
   name: AZURE_AI_MODEL_DEPLOYMENT_NAME
-  dependsOn: [
-    contentSafetyPolicy
-  ]
   sku: {
     name: 'Standard'
     capacity: AI_MODEL_CAPACITY
@@ -436,13 +433,6 @@ resource acaHostedContainerApp 'Microsoft.App/containerApps@2024-03-01' = {
         {
           name: 'aca-hosted-agent'
           image: CONTAINER_IMAGE
-          command: [
-            'python'
-            '-m'
-            'aca_hosted.server'
-            '--protocol'
-            'responses'
-          ]
           env: [
             {
               name: 'PORT'
