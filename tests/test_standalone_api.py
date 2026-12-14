@@ -4,7 +4,17 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+from claims_agent.graph import build_graph
+from tests.test_graph import REFUSAL, RespondingModel, bad_request
+
 standalone_app = importlib.import_module("standalone_api.app")
+
+
+def test_chat_content_filter_returns_refusal(monkeypatch):
+    monkeypatch.setattr(standalone_app, "get_graph", lambda: build_graph(model=RespondingModel(bad_request("content_filter"))))
+    response = TestClient(standalone_app.app).post("/chat", json={"message": "question", "thread_id": "filter-test"})
+    assert response.status_code == 200
+    assert response.json() == {"thread_id": "filter-test", "response": REFUSAL}
 
 
 class RecordingGraph:

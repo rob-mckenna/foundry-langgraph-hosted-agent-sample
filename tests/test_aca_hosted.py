@@ -6,14 +6,129 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from unittest.mock import Mock
 
 import httpx
 import pytest
+import yaml
+from langchain_azure_ai.agents.hosting import run as hosting_cli
 from langchain_openai import ChatOpenAI
+from langgraph.graph.state import CompiledStateGraph
 
 import aca_hosted.app as foundry_app
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_langgraph_config_resolves_with_hosting_cli(monkeypatch, mock_llm):
+    import langchain_openai
+    import claims_agent.azure_auth as auth
+
+    monkeypatch.delenv("FOUNDRY_HOSTING_ENVIRONMENT", raising=False)
+    monkeypatch.delenv("APPLICATIONINSIGHTS_CONNECTION_STRING", raising=False)
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://example.test")
+    monkeypatch.setattr(auth, "build_credential", lambda: object())
+    monkeypatch.setattr(langchain_openai, "AzureChatOpenAI", lambda **kwargs: mock_llm)
+    monkeypatch.setitem(sys.modules, "aca_hosted.app", foundry_app)
+
+    graphs = hosting_cli._read_graphs(ROOT / "langgraph.json")
+    assert len(graphs) == 1
+    _, target = hosting_cli._select_graph(graphs, None)
+    graph = hosting_cli._load_graph(target, ROOT)
+
+    assert isinstance(graph, CompiledStateGraph)
+    assert graph.checkpointer is None
+    assert graph.invoke({"messages": [("user", "hello")]})["messages"][-1].content
+
+
+@pytest.mark.parametrize("connection_string", [None, "InstrumentationKey=00000000-0000-0000-0000-000000000000"])
+def test_create_graph_tracing_is_opt_in_without_content(monkeypatch, mock_llm, connection_string):
+    import azure.monitor.opentelemetry as azure_monitor
+
+    tracing = Mock()
+    exporter = Mock()
+    monkeypatch.setattr(foundry_app, "enable_auto_tracing", tracing)
+    monkeypatch.setattr(azure_monitor, "configure_azure_monitor", exporter)
+    monkeypatch.setattr(foundry_app, "build_foundry_model", lambda: mock_llm)
+    for key in ("AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED", "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"):
+        monkeypatch.setenv(key, "false")
+    if connection_string is None:
+        monkeypatch.delenv("APPLICATIONINSIGHTS_CONNECTION_STRING", raising=False)
+    else:
+        monkeypatch.setenv("APPLICATIONINSIGHTS_CONNECTION_STRING", connection_string)
+
+    foundry_app.create_graph()
+
+    if connection_string is None:
+        tracing.assert_not_called()
+    else:
+        tracing.assert_called_once_with(auto_configure_azure_monitor=False)
+        assert tracing.call_args.kwargs.get("enable_content_recording") is not True
+    exporter.assert_not_called()
+    assert os.environ["AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED"] == "false"
+    assert os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "false"
+
+
+def test_deployed_hosts_disable_content_recording():
+    env = yaml.safe_load((ROOT / "agent.yaml").read_text())["env"]
+    bicep = (ROOT / "infra" / "bicep" / "main.bicep").read_text()
+    for key in ("AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED", "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"):
+        assert env[key] == "false"
+        assert f"name: '{key}'\n              value: 'false'" in bicep
+
+
+def test_responses_endpoint_returns_content_filter_refusal(monkeypatch):
+    from azure.ai.agentserver.responses.hosting import ResponsesAgentServerHost
+    from azure.ai.agentserver.responses.store._memory import InMemoryResponseProvider
+    from fastapi.testclient import TestClient
+    from langchain_azure_ai.agents.hosting import ResponsesHostServer
+    from claims_agent.graph import build_graph
+    from tests.test_graph import REFUSAL, RespondingModel, bad_request
+
+    monkeypatch.delenv("FOUNDRY_HOSTING_ENVIRONMENT", raising=False)
+    app = ResponsesAgentServerHost(store=InMemoryResponseProvider(), configure_observability=None)
+    graph = build_graph(model=RespondingModel(bad_request("content_filter")))
+    host = ResponsesHostServer(graph, app=app)
+    with TestClient(host.app) as client:
+        response = client.post("/responses", json={"model": "claims", "input": "question", "store": False})
+    assert response.status_code == 200, response.text
+    assert REFUSAL in response.text
+
+
+def test_responses_host_replays_previous_turn_without_graph_checkpointer(monkeypatch):
+    from azure.ai.agentserver.responses.hosting import ResponsesAgentServerHost
+    from azure.ai.agentserver.responses.store._memory import InMemoryResponseProvider
+    from fastapi.testclient import TestClient
+    from langchain_azure_ai.agents.hosting import ResponsesHostServer
+    from langchain_core.messages import AIMessage, HumanMessage
+    from claims_agent.graph import build_graph
+
+    class HistoryModel:
+        def __init__(self):
+            self.turns = []
+
+        def bind_tools(self, tools):
+            return self
+
+        def invoke(self, messages):
+            self.turns.append([m.content for m in messages if isinstance(m, HumanMessage)])
+            return AIMessage(content=f"answer {len(self.turns)}")
+
+    monkeypatch.delenv("FOUNDRY_HOSTING_ENVIRONMENT", raising=False)
+    model = HistoryModel()
+    graph = build_graph(model=model)
+    assert graph.checkpointer is None
+    app = ResponsesAgentServerHost(store=InMemoryResponseProvider(), configure_observability=None)
+    host = ResponsesHostServer(graph, app=app)
+    with TestClient(host.app) as client:
+        first = client.post("/responses", json={"model": "claims", "input": "first", "store": True})
+        assert first.status_code == 200, first.text
+        second = client.post("/responses", json={
+            "model": "claims", "input": "second", "previous_response_id": first.json()["id"], "store": True,
+        })
+    assert second.status_code == 200, second.text
+    assert "answer 2" in second.text
+    assert model.turns == [["first"], ["first", "second"]]
 
 
 def _build_azure_openai_model(monkeypatch, **env):
@@ -84,6 +199,7 @@ def test_build_foundry_model_uses_project_openai_v1_endpoint_when_foundry_hosted
     foundry_app.build_foundry_model()
     assert captured["base_url"] == "https://acct.services.ai.azure.com/api/projects/my-project/openai/v1"
     assert captured["api_key"]() == "https://ai.azure.com/.default"
+    assert captured["store"] is False
 
 
 def test_foundry_hosted_model_sends_fresh_bearer_tokens_sync_and_async(monkeypatch):
