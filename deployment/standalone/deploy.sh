@@ -41,6 +41,7 @@ ACR_PULL_ROLE_ID='7f951dda-4ed3-4680-a7ca-43fe172d538d'
 PLACEHOLDER_IMAGE='mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 ENVIRONMENT_NAME="${CONTAINERAPPS_ENVIRONMENT:-${APP_NAME}-env}"
 WORKSPACE_NAME="${LOG_ANALYTICS_WORKSPACE:-${APP_NAME}-logs}"
+DIAGNOSTIC_SETTING_NAME='send-to-log-analytics'
 
 require_env AZURE_OPENAI_ENDPOINT
 require_env AZURE_OPENAI_DEPLOYMENT
@@ -67,14 +68,23 @@ if ! az monitor log-analytics workspace show --resource-group "${RESOURCE_GROUP}
 fi
 
 if ! az containerapp env show --name "${ENVIRONMENT_NAME}" --resource-group "${RESOURCE_GROUP}" >/dev/null 2>&1; then
-  WORKSPACE_ID="$(az monitor log-analytics workspace show --resource-group "${RESOURCE_GROUP}" --workspace-name "${WORKSPACE_NAME}" --query customerId --output tsv)"
-  WORKSPACE_KEY="$(az monitor log-analytics workspace get-shared-keys --resource-group "${RESOURCE_GROUP}" --workspace-name "${WORKSPACE_NAME}" --query primarySharedKey --output tsv)"
   az containerapp env create \
     --name "${ENVIRONMENT_NAME}" \
     --resource-group "${RESOURCE_GROUP}" \
     --location "${LOCATION}" \
-    --logs-workspace-id "${WORKSPACE_ID}" \
-    --logs-workspace-key "${WORKSPACE_KEY}" >/dev/null
+    --logs-destination azure-monitor >/dev/null
+fi
+
+# Route environment logs to Log Analytics with a diagnostic setting instead of a workspace shared key.
+ENVIRONMENT_ID="$(az containerapp env show --name "${ENVIRONMENT_NAME}" --resource-group "${RESOURCE_GROUP}" --query id --output tsv)"
+LOGS_DESTINATION="$(az containerapp env show --name "${ENVIRONMENT_NAME}" --resource-group "${RESOURCE_GROUP}" --query properties.appLogsConfiguration.destination --output tsv)"
+if [[ "${LOGS_DESTINATION}" == 'azure-monitor' ]] && ! az monitor diagnostic-settings show --name "${DIAGNOSTIC_SETTING_NAME}" --resource "${ENVIRONMENT_ID}" >/dev/null 2>&1; then
+  WORKSPACE_RESOURCE_ID="$(az monitor log-analytics workspace show --resource-group "${RESOURCE_GROUP}" --workspace-name "${WORKSPACE_NAME}" --query id --output tsv)"
+  az monitor diagnostic-settings create \
+    --name "${DIAGNOSTIC_SETTING_NAME}" \
+    --resource "${ENVIRONMENT_ID}" \
+    --workspace "${WORKSPACE_RESOURCE_ID}" \
+    --logs '[{"category":"ContainerAppConsoleLogs","enabled":true},{"category":"ContainerAppSystemLogs","enabled":true}]' >/dev/null
 fi
 
 az acr build \

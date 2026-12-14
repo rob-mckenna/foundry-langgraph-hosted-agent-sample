@@ -10,7 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 METRICS_ROLE = "3913510d-42f4-4e42-8a64-420c390055eb"
-MODEL_ROLE = "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd"
+MODEL_ROLE = "53ca6127-db72-4b80-b1b0-d745d6d5456d"
 
 
 @pytest.mark.parametrize("filename", ["grant-agent-model-access.sh", "grant-agent-model-access.ps1"])
@@ -43,7 +43,7 @@ def test_hook_checks_and_grants_telemetry_independently(filename):
         assert "--scope $targetScope" in function[function.index("az role assignment create"):]
         assert "--assignee-object-id $principalId" in function
         calls = source.split("function Grant-Role(", 1)[1].split("\n}\n", 1)[1]
-        assert 'Grant-Role $roleId $scope "Cognitive Services OpenAI User"' in calls
+        assert 'Grant-Role $roleId $scope "Foundry User"' in calls
         assert 'Grant-Role $telemetryRoleId $appInsightsScope "Monitoring Metrics Publisher"' in calls
         assert "exit 0" not in calls
 

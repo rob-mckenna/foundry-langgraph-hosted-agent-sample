@@ -4,16 +4,16 @@
 # project endpoint. The identity is created at deploy time, so Bicep cannot
 # assign this role during provisioning.
 #
-# Role: Cognitive Services OpenAI User (least privilege that includes
-# Microsoft.CognitiveServices/accounts/OpenAI/deployments/chat/completions/action),
-# scoped to the Foundry project.
+# Role: Foundry User (formerly Azure AI User), the least-privilege explicit
+# Foundry role for project data actions such as model inference, scoped to
+# the Foundry project.
 
 set -eu
 
 # Keep Git Bash on Windows from rewriting /subscriptions/... scopes as file paths.
 export MSYS_NO_PATHCONV=1
 
-ROLE_ID="5e0bd9bd-7b93-4f28-af87-19fc36ad61bd"
+ROLE_ID="53ca6127-db72-4b80-b1b0-d745d6d5456d"
 TELEMETRY_ROLE_ID="3913510d-42f4-4e42-8a64-420c390055eb"
 
 azd_value() {
@@ -27,7 +27,7 @@ azd_value() {
 PRINCIPAL_ID=$(azd_value AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID)
 if [ -z "$PRINCIPAL_ID" ]; then
   echo "WARNING: AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID is not set, so the Foundry agent identity was not granted model access." >&2
-  echo "WARNING: The Foundry hosted agent will get 401 PermissionDenied on model calls until Cognitive Services OpenAI User is granted." >&2
+  echo "WARNING: The Foundry hosted agent will get 401 PermissionDenied on model calls until Foundry User is granted." >&2
   echo "WARNING: After the agent is deployed, rerun 'azd deploy claims-foundry-agent' or 'sh scripts/grant-agent-model-access.sh'." >&2
   exit 0
 fi
@@ -71,7 +71,7 @@ status=0
 if [ -z "$SCOPE" ]; then
   echo "ERROR: AZURE_AI_PROJECT_ID is not set; cannot determine the Foundry project scope for the role assignment." >&2
   status=1
-elif ! grant_role "$ROLE_ID" "$SCOPE" "Cognitive Services OpenAI User"; then
+elif ! grant_role "$ROLE_ID" "$SCOPE" "Foundry User"; then
   status=1
 fi
 if [ -z "$APP_INSIGHTS_SCOPE" ]; then
