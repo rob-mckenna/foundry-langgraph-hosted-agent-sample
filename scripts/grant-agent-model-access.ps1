@@ -3,13 +3,13 @@
 # project endpoint. The identity is created at deploy time, so Bicep cannot
 # assign this role during provisioning.
 #
-# Role: Cognitive Services OpenAI User (least privilege that includes
-# Microsoft.CognitiveServices/accounts/OpenAI/deployments/chat/completions/action),
-# scoped to the Foundry project.
+# Role: Foundry User (formerly Azure AI User), the least-privilege explicit
+# Foundry role for project data actions such as model inference, scoped to
+# the Foundry project.
 
 $ErrorActionPreference = "Stop"
 
-$roleId = "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd"
+$roleId = "53ca6127-db72-4b80-b1b0-d745d6d5456d"
 $telemetryRoleId = "3913510d-42f4-4e42-8a64-420c390055eb"
 
 function Get-AzdValue([string]$name) {
@@ -24,7 +24,7 @@ function Get-AzdValue([string]$name) {
 $principalId = Get-AzdValue "AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID"
 if (-not $principalId) {
     Write-Host "WARNING: AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID is not set, so the Foundry agent identity was not granted model access."
-    Write-Host "WARNING: The Foundry hosted agent will get 401 PermissionDenied on model calls until Cognitive Services OpenAI User is granted."
+    Write-Host "WARNING: The Foundry hosted agent will get 401 PermissionDenied on model calls until Foundry User is granted."
     Write-Host "WARNING: After the agent is deployed, rerun 'azd deploy claims-foundry-agent' or 'pwsh scripts/grant-agent-model-access.ps1'."
     exit 0
 }
@@ -64,7 +64,7 @@ if (-not $scope) {
     $failed = $true
 } else {
     try {
-        Grant-Role $roleId $scope "Cognitive Services OpenAI User"
+        Grant-Role $roleId $scope "Foundry User"
     } catch {
         [Console]::Error.WriteLine("ERROR: $($_.Exception.Message)")
         $failed = $true
