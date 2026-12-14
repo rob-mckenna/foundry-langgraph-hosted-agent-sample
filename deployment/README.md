@@ -36,7 +36,7 @@ deployment/standalone/deploy.sh <resource-group> <acr-name> <app-name> [image-ta
 
 What the script does:
 
-1. creates or reuses a Container Apps environment
+1. creates or reuses a Container Apps environment whose logs go to Log Analytics through an Azure Monitor diagnostic setting, without a workspace shared key
 2. builds the standalone image from `deployment/standalone/Dockerfile` in your ACR with `az acr build` (ACR Tasks), so no local Docker is needed
 3. creates or updates the Container App
 4. injects `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT`
