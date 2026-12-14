@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from langchain_azure_ai.callbacks.tracers import enable_auto_tracing
 from langchain_core.language_models import BaseChatModel
 from langchain_openai import AzureChatOpenAI, ChatOpenAI
+from langgraph.constants import TAG_NOSTREAM
 
 from aca_hosted.tracing import SafeErrorTracer
 from claims_agent.azure_auth import build_credential
@@ -42,6 +43,8 @@ def build_foundry_model() -> BaseChatModel:
             base_url=f"{raw_endpoint}/openai/v1",
             api_key=get_bearer_token_provider(credential, audience),
             store=False,
+            disable_streaming=True,
+            tags=[TAG_NOSTREAM],
         )
 
     audience = os.environ.get("AZURE_OPENAI_TOKEN_AUDIENCE", _AZURE_OPENAI_AUDIENCE)
@@ -50,6 +53,8 @@ def build_foundry_model() -> BaseChatModel:
         azure_deployment=deployment,
         api_version=os.environ.get("AZURE_AI_API_VERSION", "2024-10-21"),
         azure_ad_token_provider=get_bearer_token_provider(credential, audience),
+        disable_streaming=True,
+        tags=[TAG_NOSTREAM],
     )
 
 

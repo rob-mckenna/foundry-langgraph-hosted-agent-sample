@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import shutil
 import stat
@@ -12,7 +13,8 @@ import httpx
 import pytest
 import yaml
 from langchain_azure_ai.agents.hosting import run as hosting_cli
-from langchain_openai import ChatOpenAI
+from langchain_openai import AzureChatOpenAI, ChatOpenAI
+from langgraph.constants import TAG_NOSTREAM
 from langgraph.graph.state import CompiledStateGraph
 
 import aca_hosted.app as foundry_app
@@ -79,6 +81,10 @@ def test_deployed_hosts_disable_content_recording():
         assert env[key] == "false"
         assert f"name: '{key}'\n              value: 'false'" in bicep
         assert f"{key}=false" in dockerfile
+    assert "APPLICATIONINSIGHTS_AUTH_MODE" not in env
+    assert "APPLICATIONINSIGHTS_AUTH_MODE" not in yaml.safe_load(
+        (ROOT / "azure.yaml").read_text()
+    )["services"]["claims-foundry-agent"]["env"]
 
 
 def test_host_initialization_disables_content_even_if_previously_enabled():
@@ -253,8 +259,11 @@ def test_foundry_audience_override_does_not_change_azure_openai_audience(monkeyp
         monkeypatch,
         FOUNDRY_PROJECT_ENDPOINT="https://project.example.test/api/projects/my-project",
         AZURE_OPENAI_TOKEN_AUDIENCE="https://custom-aoai.example/.default",
+        AZURE_AI_TOKEN_AUDIENCE="https://custom-ai.example/.default",
     )
     assert kwargs["azure_ad_token_provider"]() == "token::https://custom-aoai.example/.default"
+    assert kwargs["disable_streaming"] is True
+    assert kwargs["tags"] == [TAG_NOSTREAM]
 
 
 def test_build_foundry_model_uses_project_openai_v1_endpoint_when_foundry_hosted(monkeypatch):
@@ -270,6 +279,67 @@ def test_build_foundry_model_uses_project_openai_v1_endpoint_when_foundry_hosted
     assert captured["base_url"] == "https://acct.services.ai.azure.com/api/projects/my-project/openai/v1"
     assert captured["api_key"]() == "https://ai.azure.com/.default"
     assert captured["store"] is False
+    assert captured["disable_streaming"] is True
+    assert captured["tags"] == [TAG_NOSTREAM]
+    monkeypatch.setenv("AZURE_AI_TOKEN_AUDIENCE", "https://custom-ai.example/.default")
+    monkeypatch.setenv("AZURE_OPENAI_TOKEN_AUDIENCE", "https://custom-aoai.example/.default")
+    foundry_app.build_foundry_model()
+    assert captured["api_key"]() == "https://custom-ai.example/.default"
+
+
+@pytest.mark.parametrize("foundry", [False, True])
+@pytest.mark.parametrize("stream", [False, True])
+def test_filtered_completion_never_streams_partial_text(monkeypatch, foundry, stream):
+    from azure.ai.agentserver.responses.hosting import ResponsesAgentServerHost
+    from azure.ai.agentserver.responses.store._memory import InMemoryResponseProvider
+    from fastapi.testclient import TestClient
+    from langchain_azure_ai.agents.hosting import ResponsesHostServer
+    from tests.test_graph import REFUSAL
+
+    marker = "FILTERED-PARTIAL-TEXT"
+    requests = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        requests.append(body)
+        if body.get("stream"):
+            chunks = [
+                {"id": "chatcmpl-1", "object": "chat.completion.chunk", "created": 0, "model": "test",
+                 "choices": [{"index": 0, "delta": {"role": "assistant", "content": marker}, "finish_reason": None}]},
+                {"id": "chatcmpl-1", "object": "chat.completion.chunk", "created": 0, "model": "test",
+                 "choices": [{"index": 0, "delta": {}, "finish_reason": "content_filter"}]},
+            ]
+            return httpx.Response(200, text="".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n",
+                                  headers={"content-type": "text/event-stream"})
+        return httpx.Response(200, json={
+            "id": "chatcmpl-1", "object": "chat.completion", "created": 0, "model": "test",
+            "choices": [{"index": 0, "finish_reason": "content_filter",
+                         "message": {"role": "assistant", "content": marker}}],
+        })
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://acct.example/api/projects/project")
+    monkeypatch.delenv("APPLICATIONINSIGHTS_CONNECTION_STRING", raising=False)
+    monkeypatch.delenv("AZURE_OPENAI_ENDPOINT", raising=False)
+    if foundry:
+        monkeypatch.setenv("FOUNDRY_HOSTING_ENVIRONMENT", "1")
+    else:
+        monkeypatch.delenv("FOUNDRY_HOSTING_ENVIRONMENT", raising=False)
+    monkeypatch.setattr(foundry_app, "build_credential", lambda: object())
+    monkeypatch.setattr(foundry_app, "get_bearer_token_provider", lambda credential, scope: lambda: "token")
+    for name, cls in (("ChatOpenAI", ChatOpenAI), ("AzureChatOpenAI", AzureChatOpenAI)):
+        monkeypatch.setattr(foundry_app, name, lambda cls=cls, **kwargs: cls(
+            **kwargs, http_client=httpx.Client(transport=transport),
+            http_async_client=httpx.AsyncClient(transport=transport),
+        ))
+    app = ResponsesAgentServerHost(store=InMemoryResponseProvider(), configure_observability=None)
+    host = ResponsesHostServer(foundry_app.create_graph(), app=app)
+    with TestClient(host.app) as client:
+        response = client.post("/responses", json={"input": "question", "store": False, "stream": stream})
+    assert response.status_code == 200, response.text
+    assert marker not in response.text
+    assert REFUSAL in response.text
+    assert requests and not any(request.get("stream", False) for request in requests)
 
 
 def test_foundry_hosted_model_sends_fresh_bearer_tokens_sync_and_async(monkeypatch):
