@@ -520,6 +520,5 @@ output FOUNDRY_PROJECT_ENDPOINT string = '${aiServices.properties.endpoint}api/p
 output FOUNDRY_PROJECT_NAME string = FOUNDRY_PROJECT_NAME
 output AZURE_AI_PROJECT_ID string = foundryProject.id
 output AZURE_APPLICATION_INSIGHTS_RESOURCE_ID string = applicationInsights.id
-output AZURE_AI_RAI_POLICY_ID string = contentSafetyPolicy.id
 output AZURE_AI_MODEL_DEPLOYMENT_NAME string = AZURE_AI_MODEL_DEPLOYMENT_NAME
 output AZURE_TENANT_ID string = tenant().tenantId
