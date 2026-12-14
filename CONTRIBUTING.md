@@ -14,6 +14,7 @@ Thanks for your interest in improving this sample.
 2. Install dependencies and run the checks:
 
    ```bash
+   python -m pip install --upgrade "pip>=26.0"
    python -m pip install -r requirements.txt
    python -m pytest -q
    ruff check .

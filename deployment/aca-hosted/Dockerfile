@@ -8,7 +8,8 @@ ENV AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED=false \
 WORKDIR /app
 
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade "pip>=26.0" \
+    && pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 

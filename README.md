@@ -215,6 +215,7 @@ See [deployment/README.md](deployment/README.md) and [infra/README.md](infra/REA
 Install dependencies and set the Python path:
 
 ```bash
+python -m pip install --upgrade "pip>=26.0"
 python -m pip install -r requirements.txt
 az login
 ```
