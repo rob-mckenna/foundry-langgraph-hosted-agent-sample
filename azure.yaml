@@ -16,12 +16,18 @@ services:
         host: azure.ai.agent
         language: docker
         $ref: ./agent.yaml
+        policies:
+            - type: rai_policy
+              raiPolicyName: ${AZURE_AI_RAI_POLICY_ID}
         docker:
             path: deployment/aca-hosted/Dockerfile
             remoteBuild: true
         env:
             AZURE_AI_MODEL_DEPLOYMENT_NAME: ${AZURE_AI_MODEL_DEPLOYMENT_NAME}
             USE_MANAGED_IDENTITY: "true"
+            PYTHONNOUSERSITE: "1"
+            AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED: "false"
+            OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "false"
         hooks:
             postdeploy:
                 posix:

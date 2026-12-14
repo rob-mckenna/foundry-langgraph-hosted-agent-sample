@@ -172,9 +172,9 @@ Get-Content deployment\standalone\Dockerfile
 | Concern | Standalone (`src\standalone_api\app.py`) | ACA/Foundry (`src\aca_hosted\app.py`) | What to say |
 |---|---|---|---|
 | Shared agent logic | `build_graph(model=build_chat_model(), checkpointer=MemorySaver())` | `graph = build_graph(model=model)` | "Both hosts call the same `build_graph()` factory." |
-| Model/auth flow | Direct Azure OpenAI settings: `AZURE_OPENAI_ENDPOINT` + `AZURE_OPENAI_DEPLOYMENT`; token scope is `ai.azure.com` | Foundry host settings: endpoint plus `AZURE_AI_MODEL_DEPLOYMENT_NAME`; token audience defaults to `cognitiveservices.azure.com` | "The config source changes, not the agent logic." |
-| Server wrapper | FastAPI app with a `/chat` endpoint | `LangGraphHostedAgent(graph)` behind `ResponsesHostServer(agent).run(port=port)` | "Standalone is a custom REST wrapper; Foundry is a protocol-compliant agent host." |
-| Session/state handling | `MemorySaver()` configured in the standalone process | `LangGraphHostedAgent` stores the transcript in the host-persisted `AgentSession` state and replays it each turn | "Standalone state is process-local; hosted follow-ups use the session the host persists." |
+| Model/auth flow | Direct Azure OpenAI settings: `AZURE_OPENAI_ENDPOINT` + `AZURE_OPENAI_DEPLOYMENT`; token scope is `ai.azure.com` | ACA uses the account endpoint and `cognitiveservices.azure.com`; Foundry uses the project endpoint and `ai.azure.com` | "The config source changes, not the agent logic." |
+| Server wrapper | FastAPI app with a `/chat` endpoint | `aca_hosted.server` loads the graph from `langgraph.json` | "Standalone is a custom REST wrapper; Foundry uses the official protocol host." |
+| Session/state handling | `MemorySaver()` configured in the standalone process | Responses host manages history; ACA uses replica-local files | "Standalone state is process-local, and ACA history is not durable across restarts or scale-out." |
 | Deployment artifact | Container only | Root `agent.yaml` plus the shared `deployment\aca-hosted\Dockerfile` | "The root azd configuration deploys all three modes." |
 
 ### Specific lines to emphasize
@@ -186,9 +186,8 @@ Get-Content deployment\standalone\Dockerfile
 
 **From `src\aca_hosted\app.py`**
 - `build_foundry_model()` reads the endpoint, `AZURE_AI_MODEL_DEPLOYMENT_NAME`, and optional `AZURE_AI_API_VERSION` (default `2024-10-21`).
-- `graph = build_graph(model=model)` is the same agent assembly; the hosted adapter replays the session transcript instead of using a checkpointer.
-- `LangGraphHostedAgent.run(...)` translates Responses messages plus session IDs into a LangGraph invoke call.
-- `ResponsesHostServer(agent).run(port=port)` swaps in the Foundry-native server, with `PORT` defaulting to `8088`.
+- `create_graph()` builds the same agent; the Responses host manages history instead of using a checkpointer.
+- `langgraph.json` binds that factory to `aca_hosted.server` and the official Responses host, with `PORT` defaulting to `8088`.
 
 ### `agent.yaml`
 **Speaker track**
@@ -214,7 +213,9 @@ Use this only if you want to prove the Foundry host boots locally before deploym
 ```powershell
 $env:PYTHONPATH='src'
 $env:PORT='8088'
-python -m aca_hosted.app
+$env:AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED='false'
+$env:OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT='false'
+python -m aca_hosted.server --protocol responses
 ```
 
 **Important:** if `.env` still sets `PORT=8080` for Docker workflows, override it to `8088` in the demo shell before you launch the Foundry host.

@@ -23,7 +23,7 @@ az deployment group create \
 
 `parameters.json` sets only parameters declared in `main.bicep`. It omits the globally unique AI Services and ACR names so Bicep generates resource-group-specific defaults (see below). `main.parameters.json` contains azd `${VAR}` placeholders and is only for azd. The manual deployment creates the Container Apps with a placeholder image; run `azd deploy` to build and deploy the app images.
 
-At runtime, deployed apps use their configured managed identities through `DefaultAzureCredential`. Both Foundry project connections—ACR and Application Insights—use identity-based authentication and store no keys; Application Insights local authentication is disabled. The one remaining shared key is the Log Analytics workspace key used by the Container Apps environment for log ingestion, which Bicep retrieves at deployment time with `listKeys()`. LangGraph uses `MemorySaver`, so conversation state is process-local and not durable across restarts.
+At runtime, deployed apps use their configured managed identities through `DefaultAzureCredential`. Both Foundry project connections—ACR and Application Insights—use identity-based authentication and store no keys; Application Insights local authentication is disabled. The one remaining shared key is the Log Analytics workspace key used by the Container Apps environment for log ingestion, which Bicep retrieves at deployment time with `listKeys()`. Standalone LangGraph uses process-local `MemorySaver`. The ACA Responses host uses a replica-local file store with no persistent volume, so history is not durable across restarts or scale-out; Foundry manages hosted response history.
 
 ### Resource naming and collision recovery
 
@@ -73,4 +73,4 @@ Purging is permanent.
 
 ### Hosted-agent trace ingestion
 
-For hosted agents, traces emitted by agent code use the hosted agent's Agent Identity. That identity is created when the hosted agent is deployed, so assign it the **Monitoring Metrics Publisher** role on the Application Insights resource after `azd deploy`. This sample's code does not emit custom traces today. See [Trace ingestion with Microsoft Entra authentication](https://learn.microsoft.com/en-us/azure/foundry/observability/how-to/trace-ingestion-entra-authentication).
+For hosted agents, traces emitted by agent code use the hosted agent's Agent Identity. The postdeploy hook grants it **Monitoring Metrics Publisher** on Application Insights; Bicep grants the same role to the ACA user-assigned identity. Content recording is disabled. See [Trace ingestion with Microsoft Entra authentication](https://learn.microsoft.com/en-us/azure/foundry/observability/how-to/trace-ingestion-entra-authentication).

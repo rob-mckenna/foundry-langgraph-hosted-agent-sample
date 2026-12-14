@@ -14,6 +14,7 @@ set -eu
 export MSYS_NO_PATHCONV=1
 
 ROLE_ID="5e0bd9bd-7b93-4f28-af87-19fc36ad61bd"
+TELEMETRY_ROLE_ID="3913510d-42f4-4e42-8a64-420c390055eb"
 
 azd_value() {
   eval "value=\${$1:-}"
@@ -32,37 +33,54 @@ if [ -z "$PRINCIPAL_ID" ]; then
 fi
 
 SCOPE=$(azd_value AZURE_AI_PROJECT_ID)
+APP_INSIGHTS_SCOPE=$(azd_value AZURE_APPLICATION_INSIGHTS_RESOURCE_ID)
+
+grant_role() {
+  role=$1
+  target_scope=$2
+  label=$3
+  if ! existing=$(az role assignment list --scope "$target_scope" --role "$role" \
+      --query "[?principalId=='$PRINCIPAL_ID'] | length(@)" -o tsv); then
+    echo "ERROR: Failed to list role assignments at $target_scope." >&2
+    return 1
+  fi
+  existing=$(printf '%s' "$existing" | tr -d '[:space:]')
+  case "${existing:=0}" in
+    *[!0-9]*)
+      echo "ERROR: Unexpected role assignment count '$existing' from az role assignment list." >&2
+      return 1
+      ;;
+  esac
+  if [ "$existing" -gt 0 ]; then
+    echo "Agent identity $PRINCIPAL_ID already has $label on $target_scope."
+    return
+  fi
+  echo "Granting $label to agent identity $PRINCIPAL_ID on $target_scope ..."
+  if ! az role assignment create \
+      --assignee-object-id "$PRINCIPAL_ID" \
+      --assignee-principal-type ServicePrincipal \
+      --role "$role" \
+      --scope "$target_scope" \
+      --output none; then
+    echo "ERROR: Role assignment failed. The deployer needs Owner, User Access Administrator, or Role Based Access Control Administrator on $target_scope." >&2
+    return 1
+  fi
+}
+
+status=0
 if [ -z "$SCOPE" ]; then
   echo "ERROR: AZURE_AI_PROJECT_ID is not set; cannot determine the Foundry project scope for the role assignment." >&2
-  exit 1
+  status=1
+elif ! grant_role "$ROLE_ID" "$SCOPE" "Cognitive Services OpenAI User"; then
+  status=1
 fi
-
-if ! EXISTING=$(az role assignment list --scope "$SCOPE" --role "$ROLE_ID" \
-    --query "[?principalId=='$PRINCIPAL_ID'] | length(@)" -o tsv); then
-  echo "ERROR: Failed to list role assignments at $SCOPE." >&2
-  exit 1
+if [ -z "$APP_INSIGHTS_SCOPE" ]; then
+  echo "ERROR: AZURE_APPLICATION_INSIGHTS_RESOURCE_ID is not set; cannot grant telemetry access." >&2
+  status=1
+elif ! grant_role "$TELEMETRY_ROLE_ID" "$APP_INSIGHTS_SCOPE" "Monitoring Metrics Publisher"; then
+  status=1
 fi
-# Strip whitespace/CR (Git Bash) so the integer test cannot fail on "1\r" or blank output.
-EXISTING=$(printf '%s' "$EXISTING" | tr -d '[:space:]')
-case "${EXISTING:=0}" in
-  *[!0-9]*)
-    echo "ERROR: Unexpected role assignment count '$EXISTING' from az role assignment list." >&2
-    exit 1
-    ;;
-esac
-if [ "$EXISTING" -gt 0 ]; then
-  echo "Agent identity $PRINCIPAL_ID already has Cognitive Services OpenAI User on the Foundry project."
-  exit 0
+if [ "$status" -ne 0 ]; then
+  exit "$status"
 fi
-
-echo "Granting Cognitive Services OpenAI User to agent identity $PRINCIPAL_ID on $SCOPE ..."
-if ! az role assignment create \
-    --assignee-object-id "$PRINCIPAL_ID" \
-    --assignee-principal-type ServicePrincipal \
-    --role "$ROLE_ID" \
-    --scope "$SCOPE" \
-    --output none; then
-  echo "ERROR: Role assignment failed. The deployer needs Owner, User Access Administrator, or Role Based Access Control Administrator on $SCOPE." >&2
-  exit 1
-fi
-echo "Role assigned. RBAC propagation can take several minutes before the agent can call the model."
+echo "Role assignments checked. RBAC propagation can take several minutes."

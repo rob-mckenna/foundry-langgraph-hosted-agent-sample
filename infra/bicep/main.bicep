@@ -58,6 +58,20 @@ var acrPushRoleDefinitionId = '8311e382-0749-4cb8-b61a-304f252e45ec'
 var monitoringMetricsPublisherRoleDefinitionId = '3913510d-42f4-4e42-8a64-420c390055eb'
 // Foundry User (formerly Azure AI User) — required for project identity to access account
 var foundryUserRoleDefinitionId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
+var promptHarmFilters = [for category in ['Hate', 'Sexual', 'Violence', 'Selfharm']: {
+  name: category
+  blocking: true
+  enabled: true
+  severityThreshold: 'Medium'
+  source: 'Prompt'
+}]
+var completionHarmFilters = [for category in ['Hate', 'Sexual', 'Violence', 'Selfharm']: {
+  name: category
+  blocking: true
+  enabled: true
+  severityThreshold: 'Medium'
+  source: 'Completion'
+}]
 
 // --- AI Services ---
 
@@ -79,6 +93,39 @@ resource aiServices 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   }
 }
 
+resource contentSafetyPolicy 'Microsoft.CognitiveServices/accounts/raiPolicies@2025-06-01' = {
+  parent: aiServices
+  name: 'claims-content-safety'
+  properties: {
+    basePolicyName: 'Microsoft.Default'
+    mode: 'Blocking'
+    contentFilters: concat(
+      promptHarmFilters,
+      completionHarmFilters,
+      [
+        {
+          name: 'Jailbreak'
+          blocking: true
+          enabled: true
+          source: 'Prompt'
+        }
+        {
+          name: 'Protected Material Text'
+          blocking: true
+          enabled: true
+          source: 'Completion'
+        }
+        {
+          name: 'Protected Material Code'
+          blocking: true
+          enabled: true
+          source: 'Completion'
+        }
+      ]
+    )
+  }
+}
+
 resource modelDeployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   parent: aiServices
   name: AZURE_AI_MODEL_DEPLOYMENT_NAME
@@ -87,6 +134,7 @@ resource modelDeployment 'Microsoft.CognitiveServices/accounts/deployments@2025-
     capacity: AI_MODEL_CAPACITY
   }
   properties: {
+    raiPolicyName: contentSafetyPolicy.name
     model: {
       format: 'OpenAI'
       name: AZURE_AI_MODEL_DEPLOYMENT_NAME
@@ -251,6 +299,16 @@ resource monitoringMetricsPublisherForProjectRoleAssignment 'Microsoft.Authoriza
   }
 }
 
+resource monitoringMetricsPublisherForAppRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(applicationInsights.id, managedIdentity.id, monitoringMetricsPublisherRoleDefinitionId)
+  scope: applicationInsights
+  properties: {
+    principalId: managedIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', monitoringMetricsPublisherRoleDefinitionId)
+  }
+}
+
 // Grant the deploying identity AcrPush so azd can push container images
 resource acrPushForDeployerRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(containerRegistry.id, managedIdentity.id, acrPushRoleDefinitionId)
@@ -351,6 +409,7 @@ resource acaHostedContainerApp 'Microsoft.App/containerApps@2024-03-01' = {
   dependsOn: [
     acrPullRoleAssignment
     openAiUserRoleAssignment
+    monitoringMetricsPublisherForAppRoleAssignment
   ]
   properties: {
     managedEnvironmentId: containerAppsEnvironment.id
@@ -378,6 +437,22 @@ resource acaHostedContainerApp 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'PORT'
               value: '8088'
+            }
+            {
+              name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+              value: applicationInsights.properties.ConnectionString
+            }
+            {
+              name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING'
+              value: 'Authorization=AAD;ClientId=${managedIdentity.properties.clientId}'
+            }
+            {
+              name: 'AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED'
+              value: 'false'
+            }
+            {
+              name: 'OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT'
+              value: 'false'
             }
             {
               name: 'FOUNDRY_PROJECT_ENDPOINT'
@@ -424,5 +499,7 @@ output aiServicesName string = aiServices.name
 output FOUNDRY_PROJECT_ENDPOINT string = '${aiServices.properties.endpoint}api/projects/${FOUNDRY_PROJECT_NAME}'
 output FOUNDRY_PROJECT_NAME string = FOUNDRY_PROJECT_NAME
 output AZURE_AI_PROJECT_ID string = foundryProject.id
+output AZURE_APPLICATION_INSIGHTS_RESOURCE_ID string = applicationInsights.id
+output AZURE_AI_RAI_POLICY_ID string = contentSafetyPolicy.id
 output AZURE_AI_MODEL_DEPLOYMENT_NAME string = AZURE_AI_MODEL_DEPLOYMENT_NAME
 output AZURE_TENANT_ID string = tenant().tenantId

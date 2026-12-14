@@ -1,8 +1,51 @@
+import httpx
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from openai import BadRequestError
 
 import claims_agent.graph as graph_module
 from claims_agent.graph import build_graph
+
+REFUSAL = "I'm sorry, I can't help with that request. Please try a different question."
+
+
+def bad_request(code):
+    return BadRequestError(
+        "request rejected",
+        response=httpx.Response(400, request=httpx.Request("POST", "https://example.test")),
+        body={"code": code},
+    )
+
+
+class RespondingModel:
+    def __init__(self, response):
+        self.response = response
+
+    def bind_tools(self, tools):
+        return self
+
+    def invoke(self, messages):
+        if isinstance(self.response, Exception):
+            raise self.response
+        return self.response
+
+
+@pytest.mark.parametrize("response", [
+    bad_request("content_filter"),
+    AIMessage(content="unsafe partial text", response_metadata={"finish_reason": "content_filter"}),
+    ValueError("Azure has not provided the response due to a content filter being triggered"),
+])
+def test_content_filter_returns_clean_refusal(response):
+    result = build_graph(model=RespondingModel(response)).invoke({"messages": [HumanMessage(content="question")]})
+    assert result["messages"][-1].content == REFUSAL
+    assert not result["messages"][-1].tool_calls
+
+
+@pytest.mark.parametrize("error", [bad_request("invalid_request"), ValueError("other error")])
+def test_unrelated_model_errors_are_reraised(error):
+    with pytest.raises(type(error)) as caught:
+        build_graph(model=RespondingModel(error)).invoke({"messages": [HumanMessage(content="question")]})
+    assert caught.value is error
 
 
 class DummyToolCallingModel:

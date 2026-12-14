@@ -1,0 +1,5 @@
+{
+  "graphs": {
+    "agent": "./src/aca_hosted/app.py:create_graph"
+  }
+}
