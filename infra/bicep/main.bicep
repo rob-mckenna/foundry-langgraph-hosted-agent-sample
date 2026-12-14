@@ -251,6 +251,16 @@ resource monitoringMetricsPublisherForProjectRoleAssignment 'Microsoft.Authoriza
   }
 }
 
+resource monitoringMetricsPublisherForAppRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(applicationInsights.id, managedIdentity.id, monitoringMetricsPublisherRoleDefinitionId)
+  scope: applicationInsights
+  properties: {
+    principalId: managedIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', monitoringMetricsPublisherRoleDefinitionId)
+  }
+}
+
 // Grant the deploying identity AcrPush so azd can push container images
 resource acrPushForDeployerRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(containerRegistry.id, managedIdentity.id, acrPushRoleDefinitionId)
@@ -351,6 +361,7 @@ resource acaHostedContainerApp 'Microsoft.App/containerApps@2024-03-01' = {
   dependsOn: [
     acrPullRoleAssignment
     openAiUserRoleAssignment
+    monitoringMetricsPublisherForAppRoleAssignment
   ]
   properties: {
     managedEnvironmentId: containerAppsEnvironment.id
@@ -385,6 +396,22 @@ resource acaHostedContainerApp 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'PORT'
               value: '8088'
+            }
+            {
+              name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+              value: applicationInsights.properties.ConnectionString
+            }
+            {
+              name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING'
+              value: 'Authorization=AAD;ClientId=${managedIdentity.properties.clientId}'
+            }
+            {
+              name: 'AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED'
+              value: 'false'
+            }
+            {
+              name: 'OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT'
+              value: 'false'
             }
             {
               name: 'FOUNDRY_PROJECT_ENDPOINT'
@@ -431,5 +458,6 @@ output aiServicesName string = aiServices.name
 output FOUNDRY_PROJECT_ENDPOINT string = '${aiServices.properties.endpoint}api/projects/${FOUNDRY_PROJECT_NAME}'
 output FOUNDRY_PROJECT_NAME string = FOUNDRY_PROJECT_NAME
 output AZURE_AI_PROJECT_ID string = foundryProject.id
+output AZURE_APPLICATION_INSIGHTS_RESOURCE_ID string = applicationInsights.id
 output AZURE_AI_MODEL_DEPLOYMENT_NAME string = AZURE_AI_MODEL_DEPLOYMENT_NAME
 output AZURE_TENANT_ID string = tenant().tenantId

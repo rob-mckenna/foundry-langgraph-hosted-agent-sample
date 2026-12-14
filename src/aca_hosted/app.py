@@ -2,6 +2,7 @@ import os
 
 from azure.identity import get_bearer_token_provider
 from dotenv import load_dotenv
+from langchain_azure_ai.callbacks.tracers import enable_auto_tracing
 from langchain_core.language_models import BaseChatModel
 from langchain_openai import AzureChatOpenAI, ChatOpenAI
 
@@ -45,4 +46,6 @@ def build_foundry_model() -> BaseChatModel:
 
 
 def create_graph():
+    if os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
+        enable_auto_tracing(auto_configure_azure_monitor=False)
     return build_graph(model=build_foundry_model())

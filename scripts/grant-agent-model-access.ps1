@@ -10,6 +10,7 @@
 $ErrorActionPreference = "Stop"
 
 $roleId = "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd"
+$telemetryRoleId = "3913510d-42f4-4e42-8a64-420c390055eb"
 
 function Get-AzdValue([string]$name) {
     $value = [Environment]::GetEnvironmentVariable($name)
@@ -34,31 +35,38 @@ if (-not $scope) {
     exit 1
 }
 
-$existing = az role assignment list --scope $scope --role $roleId --query "[?principalId=='$principalId'] | length(@)" -o tsv
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "Failed to list role assignments at $scope."
+$appInsightsScope = Get-AzdValue "AZURE_APPLICATION_INSIGHTS_RESOURCE_ID"
+if (-not $appInsightsScope) {
+    Write-Error "AZURE_APPLICATION_INSIGHTS_RESOURCE_ID is not set; cannot grant telemetry access."
     exit 1
-}
-$existing = "$existing".Trim()
-if (-not $existing) { $existing = "0" }
-if ($existing -notmatch '^\d+$') {
-    Write-Error "Unexpected role assignment count '$existing' from az role assignment list."
-    exit 1
-}
-if ([int]$existing -gt 0) {
-    Write-Host "Agent identity $principalId already has Cognitive Services OpenAI User on the Foundry project."
-    exit 0
 }
 
-Write-Host "Granting Cognitive Services OpenAI User to agent identity $principalId on $scope ..."
-az role assignment create `
-    --assignee-object-id $principalId `
-    --assignee-principal-type ServicePrincipal `
-    --role $roleId `
-    --scope $scope `
-    --output none
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "Role assignment failed. The deployer needs Owner, User Access Administrator, or Role Based Access Control Administrator on $scope."
-    exit 1
+function Grant-Role([string]$role, [string]$targetScope, [string]$label) {
+    $existing = az role assignment list --scope $targetScope --role $role --query "[?principalId=='$principalId'] | length(@)" -o tsv
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to list role assignments at $targetScope."
+    }
+    $existing = "$existing".Trim()
+    if (-not $existing) { $existing = "0" }
+    if ($existing -notmatch '^\d+$') {
+        throw "Unexpected role assignment count '$existing' from az role assignment list."
+    }
+    if ([int]$existing -gt 0) {
+        Write-Host "Agent identity $principalId already has $label on $targetScope."
+        return
+    }
+    Write-Host "Granting $label to agent identity $principalId on $targetScope ..."
+    az role assignment create `
+        --assignee-object-id $principalId `
+        --assignee-principal-type ServicePrincipal `
+        --role $role `
+        --scope $targetScope `
+        --output none
+    if ($LASTEXITCODE -ne 0) {
+        throw "Role assignment failed. The deployer needs Owner, User Access Administrator, or Role Based Access Control Administrator on $targetScope."
+    }
 }
-Write-Host "Role assigned. RBAC propagation can take several minutes before the agent can call the model."
+
+Grant-Role $roleId $scope "Cognitive Services OpenAI User"
+Grant-Role $telemetryRoleId $appInsightsScope "Monitoring Metrics Publisher"
+Write-Host "Role assignments checked. RBAC propagation can take several minutes."

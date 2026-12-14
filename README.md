@@ -129,6 +129,8 @@ The standalone API uses process-local, in-memory `MemorySaver`; its state is los
 
 **Durability options (future work):** Use `FoundryCheckpointSaver` for Mode 3 or an asynchronous `CosmosDBSaver` for Mode 2 when durable graph checkpoints are required.
 
+Tracing deliberately excludes prompts and claims data; Application Insights ingestion uses managed identity.
+
 ## Project layout
 
 ```text
