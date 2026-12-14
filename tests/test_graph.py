@@ -1,11 +1,10 @@
-import pytest
 import httpx
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from openai import BadRequestError
 
 import claims_agent.graph as graph_module
 from claims_agent.graph import build_graph
-
 
 REFUSAL = "I'm sorry, I can't help with that request. Please try a different question."
 

@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 METRICS_ROLE = "3913510d-42f4-4e42-8a64-420c390055eb"
 MODEL_ROLE = "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd"
@@ -24,7 +23,7 @@ def test_hook_checks_and_grants_telemetry_independently(filename):
         assert 'az role assignment list --scope "$target_scope" --role "$role"' in function
         assert "[?principalId=='$PRINCIPAL_ID'] | length(@)" in function
         assert function.index("az role assignment list") < function.index('if [ "$existing" -gt 0 ]') < function.index("az role assignment create")
-        assert re.search(r'if \[ "\$existing" -gt 0 \]; then\s+.*?\s+return\s+fi', function, re.S)
+        assert re.search(r'if \[ "\$existing" -gt 0 \]; then\s+.*?\s+return\s+fi', function, re.DOTALL)
         assert '--role "$role"' in function[function.index("az role assignment create"):]
         assert '--scope "$target_scope"' in function[function.index("az role assignment create"):]
         assert '--assignee-object-id "$PRINCIPAL_ID"' in function
@@ -39,7 +38,7 @@ def test_hook_checks_and_grants_telemetry_independently(filename):
         assert "az role assignment list --scope $targetScope --role $role" in function
         assert "[?principalId=='$principalId'] | length(@)" in function
         assert function.index("az role assignment list") < function.index("if ([int]$existing -gt 0)") < function.index("az role assignment create")
-        assert re.search(r'if \(\[int\]\$existing -gt 0\) \{\s+.*?\s+return\s+\}', function, re.S)
+        assert re.search(r'if \(\[int\]\$existing -gt 0\) \{\s+.*?\s+return\s+\}', function, re.DOTALL)
         assert "--role $role" in function[function.index("az role assignment create"):]
         assert "--scope $targetScope" in function[function.index("az role assignment create"):]
         assert "--assignee-object-id $principalId" in function
@@ -103,7 +102,7 @@ def test_grant_failures_do_not_skip_other_role(tmp_path, shell, failure):
     })
     script = ROOT / "scripts" / ("grant-agent-model-access.sh" if shell == "bash" else "grant-agent-model-access.ps1")
     command = [executable, str(script)] if shell == "bash" else [executable, "-NoProfile", "-NonInteractive", "-File", str(script)]
-    result = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+    result = subprocess.run(command, check=False, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
     assert result.returncode != 0, result.stdout + result.stderr
     calls = log.read_text()
     successful_role = MODEL_ROLE if failure == "telemetry-list" else METRICS_ROLE

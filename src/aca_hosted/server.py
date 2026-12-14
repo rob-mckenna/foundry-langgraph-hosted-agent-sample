@@ -1,9 +1,10 @@
 """Run the official Responses host with privacy-safe LangChain tracing."""
 
 import os
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from azure.ai.agentserver.core import configure_observability
 from azure.ai.agentserver.responses.hosting import ResponsesAgentServerHost

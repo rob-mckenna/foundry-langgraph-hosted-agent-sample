@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_langgraph_config_resolves_with_hosting_cli(monkeypatch, mock_llm):
     import langchain_openai
+
     import claims_agent.azure_auth as auth
 
     monkeypatch.delenv("FOUNDRY_HOSTING_ENVIRONMENT", raising=False)
@@ -131,7 +132,10 @@ def test_model_exception_text_is_redacted_from_tracing(monkeypatch):
     from langchain_core.messages import HumanMessage
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,
+    )
+
     from claims_agent.graph import build_graph
 
     marker = "CLAIM-PRIVATE-TRACE-MARKER"
@@ -164,6 +168,7 @@ def test_responses_host_does_not_log_model_exception_text(monkeypatch, caplog):
     from azure.ai.agentserver.responses.store._memory import InMemoryResponseProvider
     from fastapi.testclient import TestClient
     from langchain_azure_ai.agents.hosting import ResponsesHostServer
+
     from tests.test_graph import RespondingModel
 
     marker = "CLAIM-PRIVATE-LOG-MARKER"
@@ -191,7 +196,7 @@ def test_host_default_observability_redacts_model_error(monkeypatch):
             [sys.executable, "-m", "pytest", str(Path(__file__)),
              "-k", "test_host_default_observability_redacts_model_error",
              "-q", "-p", "no:cacheprovider"],
-            cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
+            check=False, cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
         )
         assert result.returncode == 0, result.stdout + result.stderr
         return
@@ -202,7 +207,9 @@ def test_host_default_observability_redacts_model_error(monkeypatch):
     from opentelemetry import trace
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,
+    )
 
     marker = "CLAIM-PRIVATE-DEFAULT-HOST-TRACE"
     exporter = InMemorySpanExporter()
@@ -239,9 +246,10 @@ def test_responses_host_does_not_log_tool_exception_text(monkeypatch, caplog):
     from azure.ai.agentserver.responses.hosting import ResponsesAgentServerHost
     from azure.ai.agentserver.responses.store._memory import InMemoryResponseProvider
     from fastapi.testclient import TestClient
+    from langchain_azure_ai.agents.hosting import ResponsesHostServer
     from langchain_core.messages import AIMessage
     from langchain_core.tools import tool
-    from langchain_azure_ai.agents.hosting import ResponsesHostServer
+
     import claims_agent.graph as graph_module
 
     marker = "CLAIM-PRIVATE-TOOL-LOG"
@@ -279,6 +287,7 @@ def test_responses_endpoint_returns_content_filter_refusal(monkeypatch):
     from azure.ai.agentserver.responses.store._memory import InMemoryResponseProvider
     from fastapi.testclient import TestClient
     from langchain_azure_ai.agents.hosting import ResponsesHostServer
+
     from claims_agent.graph import build_graph
     from tests.test_graph import REFUSAL, RespondingModel, bad_request
 
@@ -298,6 +307,7 @@ def test_responses_host_replays_previous_turn_without_graph_checkpointer(monkeyp
     from fastapi.testclient import TestClient
     from langchain_azure_ai.agents.hosting import ResponsesHostServer
     from langchain_core.messages import AIMessage, HumanMessage
+
     from claims_agent.graph import build_graph
 
     class HistoryModel:
@@ -415,6 +425,7 @@ def test_filtered_completion_never_streams_partial_text(monkeypatch, foundry, st
     from azure.ai.agentserver.responses.store._memory import InMemoryResponseProvider
     from fastapi.testclient import TestClient
     from langchain_azure_ai.agents.hosting import ResponsesHostServer
+
     from tests.test_graph import REFUSAL
 
     marker = "FILTERED-PARTIAL-TEXT"
