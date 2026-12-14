@@ -7,4 +7,4 @@ container:
   resources:
     cpu: '1'
     memory: '2Gi'
-startupCommand: python -m aca_hosted.app
+startupCommand: python -m langchain_azure_ai.agents.hosting.run --protocol responses

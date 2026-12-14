@@ -374,6 +374,13 @@ resource acaHostedContainerApp 'Microsoft.App/containerApps@2024-03-01' = {
         {
           name: 'aca-hosted-agent'
           image: CONTAINER_IMAGE
+          command: [
+            'python'
+            '-m'
+            'langchain_azure_ai.agents.hosting.run'
+            '--protocol'
+            'responses'
+          ]
           env: [
             {
               name: 'PORT'
