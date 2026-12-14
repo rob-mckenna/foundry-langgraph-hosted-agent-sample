@@ -40,7 +40,12 @@ def _build_default_model() -> AzureChatOpenAI:
     )
 
 
-def build_graph(model: ChatOpenAI | Any | None = None, checkpointer: Any | None = None):
+def build_graph(
+    model: ChatOpenAI | Any | None = None,
+    checkpointer: Any | None = None,
+    *,
+    sanitize_errors: bool = False,
+):
     configured_model = (model or _build_default_model()).bind_tools(CLAIMS_TOOLS)
     tool_node = ToolNode(CLAIMS_TOOLS)
 
@@ -51,13 +56,21 @@ def build_graph(model: ChatOpenAI | Any | None = None, checkpointer: Any | None 
             )
         except BadRequestError as exc:
             if exc.code != "content_filter":
+                if sanitize_errors:
+                    raise RuntimeError("Model invocation failed") from None
                 raise
             return {"messages": [AIMessage(content=_FILTER_REFUSAL)]}
         except ValueError as exc:
             # AzureChatOpenAI raises this exact error for filtered completions.
             if str(exc) != _AZURE_FILTERED_COMPLETION:
+                if sanitize_errors:
+                    raise RuntimeError("Model invocation failed") from None
                 raise
             return {"messages": [AIMessage(content=_FILTER_REFUSAL)]}
+        except Exception:
+            if sanitize_errors:
+                raise RuntimeError("Model invocation failed") from None
+            raise
         if response.response_metadata.get("finish_reason") == "content_filter":
             response = AIMessage(content=_FILTER_REFUSAL)
         return {"messages": [response]}

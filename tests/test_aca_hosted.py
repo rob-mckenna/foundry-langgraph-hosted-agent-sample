@@ -62,8 +62,10 @@ def test_create_graph_tracing_is_opt_in_without_content(monkeypatch, mock_llm, c
     if connection_string is None:
         tracing.assert_not_called()
     else:
-        tracing.assert_called_once_with(auto_configure_azure_monitor=False)
-        assert tracing.call_args.kwargs.get("enable_content_recording") is not True
+        tracing.assert_called_once()
+        tracer = tracing.call_args.kwargs["tracer"]
+        assert isinstance(tracer, foundry_app.SafeErrorTracer)
+        assert tracer._content_recording is False
     exporter.assert_not_called()
     assert os.environ["AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED"] == "false"
     assert os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "false"
@@ -72,9 +74,77 @@ def test_create_graph_tracing_is_opt_in_without_content(monkeypatch, mock_llm, c
 def test_deployed_hosts_disable_content_recording():
     env = yaml.safe_load((ROOT / "agent.yaml").read_text())["env"]
     bicep = (ROOT / "infra" / "bicep" / "main.bicep").read_text()
+    dockerfile = (ROOT / "deployment" / "aca-hosted" / "Dockerfile").read_text()
     for key in ("AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED", "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"):
         assert env[key] == "false"
         assert f"name: '{key}'\n              value: 'false'" in bicep
+        assert f"{key}=false" in dockerfile
+
+
+def test_host_initialization_disables_content_even_if_previously_enabled():
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(ROOT / "src")
+    env["AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED"] = "true"
+    env["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "true"
+    code = (
+        "import os, aca_hosted.app; "
+        "assert os.environ['AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED'] == 'false'; "
+        "assert os.environ['OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT'] == 'false'"
+    )
+    subprocess.run([sys.executable, "-c", code], env=env, cwd=ROOT, check=True, timeout=60)
+
+
+def test_model_exception_text_is_redacted_from_tracing(monkeypatch):
+    from langchain_core.messages import HumanMessage
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    from claims_agent.graph import build_graph
+
+    marker = "CLAIM-PRIVATE-TRACE-MARKER"
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    tracer = foundry_app.SafeErrorTracer(
+        enable_content_recording=False, auto_configure_azure_monitor=False
+    )
+    tracer._tracer = provider.get_tracer("test")
+
+    def handler(request):
+        return httpx.Response(400, json={"error": {"code": "invalid_request", "message": marker}})
+
+    model = ChatOpenAI(model="test", api_key="test", max_retries=0,
+                       http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    graph = build_graph(model=model, sanitize_errors=True)
+    with pytest.raises(RuntimeError, match="Model invocation failed"):
+        graph.invoke({"messages": [HumanMessage(content="question")]}, config={"callbacks": [tracer]})
+    spans = exporter.get_finished_spans()
+    model_spans = [span for span in spans if span.name.startswith("chat ")]
+    assert model_spans, [span.name for span in spans]
+    assert any(span.status.description for span in model_spans)
+    assert all(marker not in str(span.status.description) for span in spans)
+    assert all(marker not in str(span.attributes) for span in spans)
+
+
+def test_responses_host_does_not_log_model_exception_text(monkeypatch, caplog):
+    from azure.ai.agentserver.responses.hosting import ResponsesAgentServerHost
+    from azure.ai.agentserver.responses.store._memory import InMemoryResponseProvider
+    from fastapi.testclient import TestClient
+    from langchain_azure_ai.agents.hosting import ResponsesHostServer
+    from tests.test_graph import RespondingModel
+
+    marker = "CLAIM-PRIVATE-LOG-MARKER"
+    monkeypatch.delenv("APPLICATIONINSIGHTS_CONNECTION_STRING", raising=False)
+    monkeypatch.setattr(foundry_app, "build_foundry_model", lambda: RespondingModel(ValueError(marker)))
+    app = ResponsesAgentServerHost(store=InMemoryResponseProvider(), configure_observability=None)
+    host = ResponsesHostServer(foundry_app.create_graph(), app=app)
+    with caplog.at_level("ERROR"), TestClient(host.app) as client:
+        response = client.post("/responses", json={"input": "question", "store": False})
+    assert response.status_code == 200
+    assert response.json()["error"]
+    assert "LangGraph response handler failed" in caplog.text
+    assert marker not in caplog.text
+    assert marker not in response.text
 
 
 def test_responses_endpoint_returns_content_filter_refusal(monkeypatch):

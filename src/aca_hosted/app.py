@@ -6,10 +6,14 @@ from langchain_azure_ai.callbacks.tracers import enable_auto_tracing
 from langchain_core.language_models import BaseChatModel
 from langchain_openai import AzureChatOpenAI, ChatOpenAI
 
+from aca_hosted.tracing import SafeErrorTracer
 from claims_agent.azure_auth import build_credential
 from claims_agent.graph import build_graph
 
 load_dotenv()
+
+os.environ["AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED"] = "false"
+os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "false"
 
 _FOUNDRY_PROJECT_AUDIENCE = "https://ai.azure.com/.default"
 _AZURE_OPENAI_AUDIENCE = "https://cognitiveservices.azure.com/.default"
@@ -51,5 +55,7 @@ def build_foundry_model() -> BaseChatModel:
 
 def create_graph():
     if os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
-        enable_auto_tracing(auto_configure_azure_monitor=False)
-    return build_graph(model=build_foundry_model())
+        enable_auto_tracing(tracer=SafeErrorTracer(
+            enable_content_recording=False, auto_configure_azure_monitor=False
+        ))
+    return build_graph(model=build_foundry_model(), sanitize_errors=True)

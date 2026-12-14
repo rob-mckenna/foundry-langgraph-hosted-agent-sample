@@ -130,7 +130,7 @@ The standalone API uses process-local, in-memory `MemorySaver`; its state is los
 
 **Durability options (future work):** Use `FoundryCheckpointSaver` for Mode 3 or an asynchronous `CosmosDBSaver` for Mode 2 when durable graph checkpoints are required.
 
-Tracing deliberately excludes prompts and claims data; Application Insights ingestion uses managed identity.
+Tracing disables content recording and redacts exception messages in hosted graph telemetry; Application Insights ingestion uses managed identity. Do not put prompts or claims data in application logs.
 
 ## Project layout
 
@@ -239,6 +239,8 @@ python -m uvicorn standalone_api.app:app --app-dir src --host 0.0.0.0 --port 808
 
 ```bash
 export PORT=8088
+export AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED=false
+export OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false
 python -m langchain_azure_ai.agents.hosting.run --protocol responses
 ```
 

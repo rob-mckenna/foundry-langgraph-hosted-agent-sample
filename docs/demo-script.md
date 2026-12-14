@@ -213,6 +213,8 @@ Use this only if you want to prove the Foundry host boots locally before deploym
 ```powershell
 $env:PYTHONPATH='src'
 $env:PORT='8088'
+$env:AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED='false'
+$env:OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT='false'
 python -m langchain_azure_ai.agents.hosting.run --protocol responses
 ```
 

@@ -33,7 +33,9 @@ python -m uvicorn standalone_api.app:app --app-dir src --host 0.0.0.0 --port 808
 Run the ACA/Foundry host locally with:
 
 ```bash
-PORT=8088 python -m langchain_azure_ai.agents.hosting.run --protocol responses
+PORT=8088 AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED=false \
+  OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false \
+  python -m langchain_azure_ai.agents.hosting.run --protocol responses
 ```
 
 Set `USE_MANAGED_IDENTITY=false` for local development. Configure `FOUNDRY_PROJECT_ENDPOINT` and `AZURE_AI_MODEL_DEPLOYMENT_NAME` for the ACA/Foundry host; Azure deployments configure the managed identity and endpoint through the Bicep template and Foundry runtime.
