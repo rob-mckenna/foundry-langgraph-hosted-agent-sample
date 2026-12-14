@@ -1,4 +1,9 @@
+import os
 import re
+import shutil
+import stat
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -6,6 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 METRICS_ROLE = "3913510d-42f4-4e42-8a64-420c390055eb"
+MODEL_ROLE = "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd"
 
 
 @pytest.mark.parametrize("filename", ["grant-agent-model-access.sh", "grant-agent-model-access.ps1"])
@@ -51,3 +57,55 @@ def test_bicep_assigns_metrics_publisher_to_app_identity_at_insights_scope():
     assert "scope: applicationInsights" in assignment
     assert "principalId: managedIdentity.properties.principalId" in assignment
     assert "roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', monitoringMetricsPublisherRoleDefinitionId)" in assignment
+
+
+@pytest.mark.parametrize("shell", ["bash", "pwsh"])
+@pytest.mark.parametrize("failure", ["model-list", "model-create", "missing-model-scope", "telemetry-list"])
+def test_grant_failures_do_not_skip_other_role(tmp_path, shell, failure):
+    executable = shutil.which(shell)
+    if executable is None or (shell == "bash" and sys.platform == "win32" and "system32" in executable.lower()):
+        pytest.skip(f"usable {shell} is not available")
+    (tmp_path / "azd.cmd").write_text("@exit /b 1\n")
+    azd = tmp_path / "azd"
+    azd.write_text("#!/bin/sh\nexit 1\n", newline="\n")
+    azd.chmod(azd.stat().st_mode | stat.S_IEXEC)
+    (tmp_path / "az.cmd").write_text(
+        '@echo off\n'
+        'echo %*>>"%AZ_LOG%"\n'
+        'if "%~3"=="%FAIL_VERB%" (\n'
+        '  echo %* | findstr /L /C:"%FAIL_ROLE%" >nul\n'
+        '  if not errorlevel 1 exit /b 1\n'
+        ')\n'
+        'if "%~3"=="list" echo 0\n'
+        'exit /b 0\n'
+    )
+    az = tmp_path / "az"
+    az.write_text(
+        '#!/bin/sh\n'
+        'echo "$*" >> "$AZ_LOG"\n'
+        'if [ "$3" = "$FAIL_VERB" ]; then\n'
+        '  case "$*" in *"$FAIL_ROLE"*) exit 1 ;; esac\n'
+        'fi\n'
+        'if [ "$3" = "list" ]; then echo 0; fi\n'
+        'exit 0\n', newline="\n"
+    )
+    az.chmod(az.stat().st_mode | stat.S_IEXEC)
+    log = tmp_path / "calls.log"
+    env = os.environ.copy()
+    env.update({
+        "PATH": f"{tmp_path}{os.pathsep}{env.get('PATH', '')}",
+        "AZ_LOG": str(log),
+        "AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID": "principal",
+        "AZURE_APPLICATION_INSIGHTS_RESOURCE_ID": "insights-scope",
+        "AZURE_AI_PROJECT_ID": "project-scope" if failure != "missing-model-scope" else "",
+        "FAIL_ROLE": METRICS_ROLE if failure == "telemetry-list" else MODEL_ROLE,
+        "FAIL_VERB": "create" if failure == "model-create" else "list",
+    })
+    script = ROOT / "scripts" / ("grant-agent-model-access.sh" if shell == "bash" else "grant-agent-model-access.ps1")
+    command = [executable, str(script)] if shell == "bash" else [executable, "-NoProfile", "-NonInteractive", "-File", str(script)]
+    result = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+    assert result.returncode != 0, result.stdout + result.stderr
+    calls = log.read_text()
+    successful_role = MODEL_ROLE if failure == "telemetry-list" else METRICS_ROLE
+    assert any("assignment list" in line and successful_role in line for line in calls.splitlines()), calls
+    assert any("assignment create" in line and successful_role in line for line in calls.splitlines()), calls

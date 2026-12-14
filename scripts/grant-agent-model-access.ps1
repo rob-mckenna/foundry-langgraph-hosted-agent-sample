@@ -30,16 +30,7 @@ if (-not $principalId) {
 }
 
 $scope = Get-AzdValue "AZURE_AI_PROJECT_ID"
-if (-not $scope) {
-    Write-Error "AZURE_AI_PROJECT_ID is not set; cannot determine the Foundry project scope for the role assignment."
-    exit 1
-}
-
 $appInsightsScope = Get-AzdValue "AZURE_APPLICATION_INSIGHTS_RESOURCE_ID"
-if (-not $appInsightsScope) {
-    Write-Error "AZURE_APPLICATION_INSIGHTS_RESOURCE_ID is not set; cannot grant telemetry access."
-    exit 1
-}
 
 function Grant-Role([string]$role, [string]$targetScope, [string]$label) {
     $existing = az role assignment list --scope $targetScope --role $role --query "[?principalId=='$principalId'] | length(@)" -o tsv
@@ -67,6 +58,28 @@ function Grant-Role([string]$role, [string]$targetScope, [string]$label) {
     }
 }
 
-Grant-Role $roleId $scope "Cognitive Services OpenAI User"
-Grant-Role $telemetryRoleId $appInsightsScope "Monitoring Metrics Publisher"
+$failed = $false
+if (-not $scope) {
+    [Console]::Error.WriteLine("ERROR: AZURE_AI_PROJECT_ID is not set; cannot determine the Foundry project scope for the role assignment.")
+    $failed = $true
+} else {
+    try {
+        Grant-Role $roleId $scope "Cognitive Services OpenAI User"
+    } catch {
+        [Console]::Error.WriteLine("ERROR: $($_.Exception.Message)")
+        $failed = $true
+    }
+}
+if (-not $appInsightsScope) {
+    [Console]::Error.WriteLine("ERROR: AZURE_APPLICATION_INSIGHTS_RESOURCE_ID is not set; cannot grant telemetry access.")
+    $failed = $true
+} else {
+    try {
+        Grant-Role $telemetryRoleId $appInsightsScope "Monitoring Metrics Publisher"
+    } catch {
+        [Console]::Error.WriteLine("ERROR: $($_.Exception.Message)")
+        $failed = $true
+    }
+}
+if ($failed) { exit 1 }
 Write-Host "Role assignments checked. RBAC propagation can take several minutes."

@@ -33,16 +33,7 @@ if [ -z "$PRINCIPAL_ID" ]; then
 fi
 
 SCOPE=$(azd_value AZURE_AI_PROJECT_ID)
-if [ -z "$SCOPE" ]; then
-  echo "ERROR: AZURE_AI_PROJECT_ID is not set; cannot determine the Foundry project scope for the role assignment." >&2
-  exit 1
-fi
-
 APP_INSIGHTS_SCOPE=$(azd_value AZURE_APPLICATION_INSIGHTS_RESOURCE_ID)
-if [ -z "$APP_INSIGHTS_SCOPE" ]; then
-  echo "ERROR: AZURE_APPLICATION_INSIGHTS_RESOURCE_ID is not set; cannot grant telemetry access." >&2
-  exit 1
-fi
 
 grant_role() {
   role=$1
@@ -51,13 +42,13 @@ grant_role() {
   if ! existing=$(az role assignment list --scope "$target_scope" --role "$role" \
       --query "[?principalId=='$PRINCIPAL_ID'] | length(@)" -o tsv); then
     echo "ERROR: Failed to list role assignments at $target_scope." >&2
-    exit 1
+    return 1
   fi
   existing=$(printf '%s' "$existing" | tr -d '[:space:]')
   case "${existing:=0}" in
     *[!0-9]*)
       echo "ERROR: Unexpected role assignment count '$existing' from az role assignment list." >&2
-      exit 1
+      return 1
       ;;
   esac
   if [ "$existing" -gt 0 ]; then
@@ -72,10 +63,24 @@ grant_role() {
       --scope "$target_scope" \
       --output none; then
     echo "ERROR: Role assignment failed. The deployer needs Owner, User Access Administrator, or Role Based Access Control Administrator on $target_scope." >&2
-    exit 1
+    return 1
   fi
 }
 
-grant_role "$ROLE_ID" "$SCOPE" "Cognitive Services OpenAI User"
-grant_role "$TELEMETRY_ROLE_ID" "$APP_INSIGHTS_SCOPE" "Monitoring Metrics Publisher"
+status=0
+if [ -z "$SCOPE" ]; then
+  echo "ERROR: AZURE_AI_PROJECT_ID is not set; cannot determine the Foundry project scope for the role assignment." >&2
+  status=1
+elif ! grant_role "$ROLE_ID" "$SCOPE" "Cognitive Services OpenAI User"; then
+  status=1
+fi
+if [ -z "$APP_INSIGHTS_SCOPE" ]; then
+  echo "ERROR: AZURE_APPLICATION_INSIGHTS_RESOURCE_ID is not set; cannot grant telemetry access." >&2
+  status=1
+elif ! grant_role "$TELEMETRY_ROLE_ID" "$APP_INSIGHTS_SCOPE" "Monitoring Metrics Publisher"; then
+  status=1
+fi
+if [ "$status" -ne 0 ]; then
+  exit "$status"
+fi
 echo "Role assignments checked. RBAC propagation can take several minutes."
