@@ -1,0 +1,5 @@
+### 2026-12-14T03-40-46: Use the hosting SDK's single managed-identity telemetry exporter
+**By:** Patty
+**What:** Use the hosting SDK's single managed-identity telemetry exporter
+**References:** https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/monitor, https://learn.microsoft.com/en-us/azure/foundry/observability/how-to/trace-ingestion-entra-authentication
+**Why:** The installed azure-ai-agentserver-core 2.4.0b1 configures Azure Monitor itself when a connection string is present. For ACA, use APPLICATIONINSIGHTS_AUTHENTICATION_STRING=Authorization=AAD;ClientId=<UAMI client id>, which azure-monitor-opentelemetry-exporter resolves to ManagedIdentityCredential; do not separately configure a second exporter. For Foundry set APPLICATIONINSIGHTS_AUTH_MODE=entra, which causes the hosting SDK to use the system-assigned agent identity. Enable LangChain auto-tracing with exporter auto-configuration disabled and content recording off. The Microsoft Learn Monitoring Metrics Publisher ID is 3913510d-42f4-4e42-8a64-420c390055eb, not the differing ID in the implementation request.
