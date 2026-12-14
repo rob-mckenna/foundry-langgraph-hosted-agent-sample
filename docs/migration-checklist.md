@@ -3,7 +3,7 @@
 This repository demonstrates three hosts for one shared claims agent:
 
 - **Standalone:** `src/standalone_api/app.py` exposes FastAPI `/chat` and `/chat/history`.
-- **ACA-hosted:** the official hosting CLI exposes the OpenAI Responses protocol on port `8088`, loading `src/aca_hosted/app.py:create_graph` through `langgraph.json`.
+- **ACA-hosted:** the official Responses host exposes the protocol on port `8088`, with `aca_hosted.server` loading `src/aca_hosted/app.py:create_graph` through `langgraph.json`.
 - **Foundry-hosted:** the same ACA host image is deployed as a Foundry hosted agent.
 
 The graph, tools, prompts, and state definitions live under `src/claims_agent/` and are shared across the modes. The migration changes the host and model configuration, not the graph topology.
@@ -11,7 +11,7 @@ The graph, tools, prompts, and state definitions live under `src/claims_agent/` 
 ## What changes when moving to Foundry
 
 1. **Keep the shared agent core.** Continue to build the graph with `claims_agent.graph.build_graph`; the tools and prompts remain shared.
-2. **Use configuration-driven hosting.** `langgraph.json` selects `src/aca_hosted/app.py:create_graph`, and the official hosting CLI serves the Responses protocol without a custom adapter.
+2. **Use configuration-driven hosting.** `langgraph.json` selects `src/aca_hosted/app.py:create_graph`, and `aca_hosted.server` configures the official Responses host without a custom adapter.
 3. **Configure model access.** Standalone uses `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT`. The ACA/Foundry host uses `AZURE_AI_MODEL_DEPLOYMENT_NAME` and an Azure endpoint supplied through `AZURE_OPENAI_ENDPOINT` or `FOUNDRY_PROJECT_ENDPOINT`. The app strips `/api/projects/...` for ACA account-level access and reconstructs the project path when `FOUNDRY_PROJECT_NAME` is supplied with a base endpoint. `AZURE_AI_API_VERSION` defaults to `2024-10-21`.
 4. **Use the Foundry definition and image.** The root `azure.yaml` references the hosted-agent definition in `agent.yaml` and configures its runtime environment; `deployment/aca-hosted/Dockerfile` is shared by the ACA and Foundry modes.
 5. **Deploy from the repository root.** The root `azure.yaml` is canonical. `azd up` provisions `infra/bicep` and deploys the standalone Container App, ACA-hosted Container App, and Foundry hosted agent.
@@ -35,7 +35,7 @@ Run the ACA/Foundry host locally with:
 ```bash
 PORT=8088 AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED=false \
   OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false \
-  python -m langchain_azure_ai.agents.hosting.run --protocol responses
+  python -m aca_hosted.server --protocol responses
 ```
 
 Set `USE_MANAGED_IDENTITY=false` for local development. Configure `FOUNDRY_PROJECT_ENDPOINT` and `AZURE_AI_MODEL_DEPLOYMENT_NAME` for the ACA/Foundry host; Azure deployments configure the managed identity and endpoint through the Bicep template and Foundry runtime.
@@ -48,7 +48,7 @@ The relevant hosting dependencies are declared in `requirements.txt`: `langchain
 
 - Keep the graph, tools, prompts, and state in the shared agent package.
 - Add `langgraph.json` with the zero-argument compiled graph factory.
-- Start the official hosting CLI with `--protocol responses`.
+- Start `aca_hosted.server` with `--protocol responses`.
 - Configure model endpoint, deployment, and managed identity for the target host.
 - Package the host in the ACA image and declare the agent in the root `agent.yaml`.
 - Deploy through root `azure.yaml`; validate that any external ACA ingress is protected appropriately.

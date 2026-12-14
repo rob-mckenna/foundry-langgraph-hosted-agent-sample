@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import shutil
 import stat
@@ -18,6 +19,7 @@ from langgraph.constants import TAG_NOSTREAM
 from langgraph.graph.state import CompiledStateGraph
 
 import aca_hosted.app as foundry_app
+import aca_hosted.server as hosted_server
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,6 +43,24 @@ def test_langgraph_config_resolves_with_hosting_cli(monkeypatch, mock_llm):
     assert isinstance(graph, CompiledStateGraph)
     assert graph.checkpointer is None
     assert graph.invoke({"messages": [("user", "hello")]})["messages"][-1].content
+
+
+def test_host_launch_paths_use_privacy_safe_server(monkeypatch, mock_llm):
+    env = yaml.safe_load((ROOT / "agent.yaml").read_text())
+    assert env["startupCommand"] == "python -m aca_hosted.server --protocol responses"
+    assert '"aca_hosted.server", "--protocol", "responses"' in (
+        ROOT / "deployment" / "aca-hosted" / "Dockerfile"
+    ).read_text()
+    assert "'aca_hosted.server'" in (ROOT / "infra" / "bicep" / "main.bicep").read_text()
+    monkeypatch.delenv("APPLICATIONINSIGHTS_CONNECTION_STRING", raising=False)
+    monkeypatch.setattr(foundry_app, "build_foundry_model", lambda: mock_llm)
+    host = Mock()
+    create_host = Mock(return_value=host)
+    monkeypatch.setattr(hosted_server, "create_host", create_host)
+    hosted_server.main(["--protocol", "responses", "--config", str(ROOT / "langgraph.json"),
+                        "--host", "127.0.0.1", "--port", "9012"])
+    assert isinstance(create_host.call_args.args[0], CompiledStateGraph)
+    host.run.assert_called_once_with(host="127.0.0.1", port=9012)
 
 
 @pytest.mark.parametrize("connection_string", [None, "InstrumentationKey=00000000-0000-0000-0000-000000000000"])
@@ -147,6 +167,100 @@ def test_responses_host_does_not_log_model_exception_text(monkeypatch, caplog):
     with caplog.at_level("ERROR"), TestClient(host.app) as client:
         response = client.post("/responses", json={"input": "question", "store": False})
     assert response.status_code == 200
+    assert response.json()["error"]
+    assert "LangGraph response handler failed" in caplog.text
+    assert marker not in caplog.text
+    assert marker not in response.text
+
+
+def test_host_default_observability_redacts_model_error(monkeypatch):
+    # OTel providers and instrumentors are process-global, so exercise the real
+    # host setup in a fresh interpreter rather than replacing its observability.
+    if not os.environ.get("_CLAIMS_OBSERVABILITY_TEST"):
+        env = os.environ.copy()
+        env["_CLAIMS_OBSERVABILITY_TEST"] = "1"
+        env["PYTHONPATH"] = str(ROOT / "src")
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", str(Path(__file__)),
+             "-k", "test_host_default_observability_redacts_model_error",
+             "-q", "-p", "no:cacheprovider"],
+            cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        return
+
+    from azure.ai.agentserver.responses.store._memory import InMemoryResponseProvider
+    from fastapi.testclient import TestClient
+    from microsoft.opentelemetry._genai._langchain import LangChainInstrumentor
+    from opentelemetry import trace
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    marker = "CLAIM-PRIVATE-DEFAULT-HOST-TRACE"
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    trace.set_tracer_provider(provider)
+
+    def handler(request):
+        return httpx.Response(400, json={"error": {"code": "invalid_request", "message": marker}})
+
+    model = ChatOpenAI(model="test", api_key="test", max_retries=0, disable_streaming=True,
+                       http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    monkeypatch.setenv("APPLICATIONINSIGHTS_CONNECTION_STRING", "present")
+    monkeypatch.setattr(foundry_app, "build_foundry_model", lambda: model)
+    graph = foundry_app.create_graph()
+    # Avoid real Azure export while retaining the host's default setup.
+    monkeypatch.delenv("APPLICATIONINSIGHTS_CONNECTION_STRING")
+    host = hosted_server.create_host(graph, store=InMemoryResponseProvider())
+    assert not LangChainInstrumentor().is_instrumented_by_opentelemetry
+    with TestClient(host.app) as client:
+        response = client.post("/responses", json={"input": "question", "store": False})
+    assert response.status_code == 200
+    spans = exporter.get_finished_spans()
+    assert any(span.name.startswith("chat ") for span in spans), [span.name for span in spans]
+    assert any(span.status.description for span in spans)
+    for span in spans:
+        assert marker not in str(span.status)
+        assert marker not in str(span.status.description)
+        assert marker not in str(span.attributes)
+        assert marker not in str([(event.name, event.attributes) for event in span.events])
+
+
+def test_responses_host_does_not_log_tool_exception_text(monkeypatch, caplog):
+    from azure.ai.agentserver.responses.hosting import ResponsesAgentServerHost
+    from azure.ai.agentserver.responses.store._memory import InMemoryResponseProvider
+    from fastapi.testclient import TestClient
+    from langchain_core.messages import AIMessage
+    from langchain_core.tools import tool
+    from langchain_azure_ai.agents.hosting import ResponsesHostServer
+    import claims_agent.graph as graph_module
+
+    marker = "CLAIM-PRIVATE-TOOL-LOG"
+
+    @tool
+    def failing_claim_tool(claim_id: str) -> str:
+        """Look up a claim."""
+        raise ValueError(f"{marker}: claim processing failed")
+
+    class ToolCallingModel:
+        def bind_tools(self, tools):
+            return self
+
+        def invoke(self, messages):
+            return AIMessage(content="", tool_calls=[
+                {"name": "failing_claim_tool", "args": {"claim_id": "123"}, "id": "call-1"}
+            ])
+
+    monkeypatch.delenv("APPLICATIONINSIGHTS_CONNECTION_STRING", raising=False)
+    monkeypatch.setattr(graph_module, "CLAIMS_TOOLS", [failing_claim_tool])
+    monkeypatch.setattr(foundry_app, "build_foundry_model", lambda: ToolCallingModel())
+    app = ResponsesAgentServerHost(store=InMemoryResponseProvider(), configure_observability=None)
+    host = ResponsesHostServer(foundry_app.create_graph(), app=app)
+    with caplog.at_level(logging.DEBUG), TestClient(host.app) as client:
+        response = client.post("/responses", json={"input": "question", "store": False})
+    assert response.status_code == 200, response.text
     assert response.json()["error"]
     assert "LangGraph response handler failed" in caplog.text
     assert marker not in caplog.text

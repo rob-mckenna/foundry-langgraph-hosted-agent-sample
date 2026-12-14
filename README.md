@@ -75,7 +75,7 @@ All three entry points wrap the same LangGraph claims agent and mock tools; only
 | **Infrastructure** | Azure Container Apps (you manage) | Azure Container Apps (you manage) | Foundry Agent Service (platform manages) |
 | **Session management** | Client provides `thread_id` | Responses host, replica-local history | Foundry-managed response history |
 | **Foundry portal** | Not visible | Not visible | Visible (playground, monitoring, versioning) |
-| **Entry point** | `standalone_api/app.py` | Hosting CLI + `langgraph.json` | Hosting CLI + `langgraph.json` (same image) |
+| **Entry point** | `standalone_api/app.py` | `aca_hosted.server` + `langgraph.json` | `aca_hosted.server` + `langgraph.json` (same image) |
 
 ### Mode 1 — Standalone
 FastAPI + LangGraph on Azure Container Apps, calling Azure OpenAI directly.
@@ -85,14 +85,14 @@ FastAPI + LangGraph on Azure Container Apps, calling Azure OpenAI directly.
 
 ### Mode 2 — ACA-Hosted
 The official LangGraph Responses host on Azure Container Apps. It is configured with a Microsoft Foundry project endpoint (`FOUNDRY_PROJECT_ENDPOINT`), and `src/aca_hosted/app.py` strips that to the AI Services account endpoint and calls the model there with the app's user-assigned managed identity.
-- Entry point: `python -m langchain_azure_ai.agents.hosting.run --protocol responses`
+- Entry point: `python -m aca_hosted.server --protocol responses` (official host with privacy-safe tracing configuration)
 - Graph: `langgraph.json` points to `src\aca_hosted\app.py:create_graph`
 - Port: `8088`
 - Endpoint: `POST /responses` (OpenAI Responses protocol)
 
 ### Mode 3 — Foundry Hosted Agent
 The same graph runs on Microsoft Foundry Agent Service. The platform manages agent hosting, versioning, response history, session IDs, and portal integration.
-- Entry point: the same hosting CLI and `langgraph.json` as ACA-Hosted
+- Entry point: the same hosting entry point and `langgraph.json` as ACA-Hosted
 - Manifest: `agent.yaml`
 - Endpoint: Foundry Agent Service URL (platform-assigned)
 
@@ -108,7 +108,7 @@ So are `tools.py`, `prompts.py`, `state.py`, and the deterministic sample data. 
 
 | What changes | Details |
 |---|---|
-| Host | `standalone_api/app.py` → the official Responses hosting CLI and `langgraph.json` |
+| Host | `standalone_api/app.py` → the official Responses host, configured by `aca_hosted.server` and `langgraph.json` |
 | Model connection | `AzureChatOpenAI` on `AZURE_OPENAI_ENDPOINT` → `AzureChatOpenAI` on the account endpoint derived from `FOUNDRY_PROJECT_ENDPOINT` |
 | Protocol | `/chat` REST → `/responses` (OpenAI Responses API) |
 | Session management | Client-supplied `thread_id` → Responses-managed history |
@@ -130,7 +130,7 @@ The standalone API uses process-local, in-memory `MemorySaver`; its state is los
 
 **Durability options (future work):** Use `FoundryCheckpointSaver` for Mode 3 or an asynchronous `CosmosDBSaver` for Mode 2 when durable graph checkpoints are required.
 
-Tracing disables content recording and redacts exception messages in hosted graph telemetry; Application Insights ingestion uses managed identity. Do not put prompts or claims data in application logs.
+Tracing disables content recording and redacts exception messages in hosted graph telemetry. The host's default LangChain instrumentor is disabled because it records exception details; the redacting tracer remains enabled when Application Insights is configured. Application Insights ingestion uses managed identity. Do not put prompts or claims data in application logs.
 
 ## Project layout
 
@@ -241,7 +241,7 @@ python -m uvicorn standalone_api.app:app --app-dir src --host 0.0.0.0 --port 808
 export PORT=8088
 export AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED=false
 export OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false
-python -m langchain_azure_ai.agents.hosting.run --protocol responses
+python -m aca_hosted.server --protocol responses
 ```
 
 ## Deploy to Azure

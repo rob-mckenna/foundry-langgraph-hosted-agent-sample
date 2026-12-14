@@ -30,7 +30,7 @@
 
 ### Responses Hosts
 - ACA and Foundry share `src/aca_hosted/app.py`, a zero-argument graph factory, and the same image
-- `langgraph.json` selects the factory; `python -m langchain_azure_ai.agents.hosting.run --protocol responses` starts the official host without a custom adapter
+- `langgraph.json` selects the factory; `python -m aca_hosted.server --protocol responses` starts the official host with privacy-safe tracing and no custom adapter
 - Azure model and telemetry calls use managed identity; content recording is disabled
 - Foundry manages hosted response history; ACA uses replica-local files without a persistent volume
 - The hosted graph has no checkpointer; the Foundry model uses `store=False`

@@ -58,7 +58,7 @@ azd up
 
 `azd up` provisions shared resources and the two Container Apps from `infra/bicep/main.bicep`, then deploys all services declared in the root `azure.yaml`, including the Foundry hosted agent from `agent.yaml`. Foundry account/custom-subdomain and ACR names default to stable resource-group-specific names. Use `azd env set AI_SERVICES_NAME <name>` or `azd env set CONTAINER_REGISTRY_NAME <name>` for explicit overrides. Existing deployments should pin their current names before upgrading; see [resource naming and collision recovery](../infra/README.md#resource-naming-and-collision-recovery).
 
-Both Responses hosts use `langgraph.json` and `python -m langchain_azure_ai.agents.hosting.run --protocol responses`, not a custom adapter. The ACA host's replica-local file history is not durable across restarts or scale-out; Foundry manages hosted response history. Standalone `MemorySaver` is process-local.
+Both Responses hosts use `langgraph.json` and `python -m aca_hosted.server --protocol responses` to start the official host with privacy-safe tracing, not a custom adapter. The ACA host's replica-local file history is not durable across restarts or scale-out; Foundry manages hosted response history. Standalone `MemorySaver` is process-local.
 
 ### Foundry agent identity model access
 

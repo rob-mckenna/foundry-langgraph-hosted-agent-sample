@@ -7,7 +7,7 @@ container:
   resources:
     cpu: '1'
     memory: '2Gi'
-startupCommand: python -m langchain_azure_ai.agents.hosting.run --protocol responses
+startupCommand: python -m aca_hosted.server --protocol responses
 env:
   PYTHONNOUSERSITE: "1"
   AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED: "false"

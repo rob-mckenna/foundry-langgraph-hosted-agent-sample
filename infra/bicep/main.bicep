@@ -439,7 +439,7 @@ resource acaHostedContainerApp 'Microsoft.App/containerApps@2024-03-01' = {
           command: [
             'python'
             '-m'
-            'langchain_azure_ai.agents.hosting.run'
+            'aca_hosted.server'
             '--protocol'
             'responses'
           ]

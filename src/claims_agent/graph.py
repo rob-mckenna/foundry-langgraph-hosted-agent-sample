@@ -19,6 +19,10 @@ _AZURE_FILTERED_COMPLETION = (
 )
 
 
+def _raise_safe_tool_error(error: Exception) -> str:
+    raise RuntimeError("Tool invocation failed") from None
+
+
 def _build_default_model() -> AzureChatOpenAI:
     azure_endpoint = os.getenv("AZURE_OPENAI_ENDPOINT", "").strip().rstrip("/")
     azure_deployment = os.getenv("AZURE_OPENAI_DEPLOYMENT", "").strip()
@@ -47,7 +51,10 @@ def build_graph(
     sanitize_errors: bool = False,
 ):
     configured_model = (model or _build_default_model()).bind_tools(CLAIMS_TOOLS)
-    tool_node = ToolNode(CLAIMS_TOOLS)
+    tool_node = (
+        ToolNode(CLAIMS_TOOLS, handle_tool_errors=_raise_safe_tool_error)
+        if sanitize_errors else ToolNode(CLAIMS_TOOLS)
+    )
 
     def call_model(state: ClaimsAgentState) -> dict:
         try:

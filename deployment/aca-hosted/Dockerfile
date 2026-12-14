@@ -14,4 +14,4 @@ COPY . .
 
 EXPOSE 8088
 
-CMD ["python", "-m", "langchain_azure_ai.agents.hosting.run", "--protocol", "responses"]
+CMD ["python", "-m", "aca_hosted.server", "--protocol", "responses"]
