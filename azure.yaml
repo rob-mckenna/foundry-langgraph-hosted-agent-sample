@@ -16,6 +16,9 @@ services:
         host: azure.ai.agent
         language: docker
         $ref: ./agent.yaml
+        policies:
+            - type: rai_policy
+              raiPolicyName: ${AZURE_AI_RAI_POLICY_ID}
         docker:
             path: deployment/aca-hosted/Dockerfile
             remoteBuild: true
