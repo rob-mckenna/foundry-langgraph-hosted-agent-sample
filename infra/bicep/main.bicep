@@ -147,6 +147,10 @@ resource foundryProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-0
   parent: aiServices
   name: FOUNDRY_PROJECT_NAME
   location: AZURE_LOCATION
+  // Cognitive Services accounts allow only one child write at a time.
+  dependsOn: [
+    modelDeployment
+  ]
   identity: {
     type: 'SystemAssigned'
   }
@@ -200,6 +204,7 @@ resource appInsightsConnection 'Microsoft.CognitiveServices/accounts/projects/co
   parent: foundryProject
   name: 'appinsights-connection'
   dependsOn: [
+    acrConnection
     monitoringMetricsPublisherForProjectRoleAssignment
   ]
   properties: {
