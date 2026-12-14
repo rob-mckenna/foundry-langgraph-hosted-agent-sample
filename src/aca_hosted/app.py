@@ -17,9 +17,13 @@ _AZURE_OPENAI_AUDIENCE = "https://cognitiveservices.azure.com/.default"
 
 def build_foundry_model() -> BaseChatModel:
     is_foundry_hosted = os.environ.get("FOUNDRY_HOSTING_ENVIRONMENT") == "1"
-    raw_endpoint = os.environ.get(
-        "AZURE_OPENAI_ENDPOINT", os.environ.get("FOUNDRY_PROJECT_ENDPOINT", "")
-    ).rstrip("/")
+    if is_foundry_hosted:
+        raw_endpoint = os.environ.get("FOUNDRY_PROJECT_ENDPOINT", "")
+    else:
+        raw_endpoint = os.environ.get(
+            "AZURE_OPENAI_ENDPOINT", os.environ.get("FOUNDRY_PROJECT_ENDPOINT", "")
+        )
+    raw_endpoint = raw_endpoint.rstrip("/")
     base_endpoint = raw_endpoint.split("/api/projects")[0]
     deployment = os.environ.get("AZURE_AI_MODEL_DEPLOYMENT_NAME", "gpt-4.1")
     credential = build_credential()

@@ -76,7 +76,7 @@ def test_build_foundry_model_uses_project_openai_v1_endpoint_when_foundry_hosted
     captured = {}
     monkeypatch.setenv("FOUNDRY_HOSTING_ENVIRONMENT", "1")
     monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://acct.services.ai.azure.com/api/projects/my-project/")
-    monkeypatch.delenv("AZURE_OPENAI_ENDPOINT", raising=False)
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://account.example.test")
     monkeypatch.delenv("AZURE_AI_TOKEN_AUDIENCE", raising=False)
     monkeypatch.setattr(foundry_app, "build_credential", lambda: object())
     monkeypatch.setattr(foundry_app, "get_bearer_token_provider", lambda credential, scope: lambda: scope)

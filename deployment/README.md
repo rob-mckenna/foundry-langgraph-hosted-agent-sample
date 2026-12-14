@@ -58,9 +58,13 @@ azd up
 
 `azd up` provisions shared resources and the two Container Apps from `infra/bicep/main.bicep`, then deploys all services declared in the root `azure.yaml`, including the Foundry hosted agent from `agent.yaml`. Foundry account/custom-subdomain and ACR names default to stable resource-group-specific names. Use `azd env set AI_SERVICES_NAME <name>` or `azd env set CONTAINER_REGISTRY_NAME <name>` for explicit overrides. Existing deployments should pin their current names before upgrading; see [resource naming and collision recovery](../infra/README.md#resource-naming-and-collision-recovery).
 
+Both Responses hosts use `langgraph.json` and `python -m langchain_azure_ai.agents.hosting.run --protocol responses`, not a custom adapter. The ACA host's replica-local file history is not durable across restarts or scale-out; Foundry manages hosted response history. Standalone `MemorySaver` is process-local.
+
 ### Foundry agent identity model access
 
 Foundry creates a dedicated agent identity for the hosted agent at deploy time, so Bicep cannot grant it access during provisioning. Without a role, model calls from the hosted agent fail with `401 PermissionDenied` (missing `Microsoft.CognitiveServices/accounts/OpenAI/deployments/chat/completions/action`). The `claims-foundry-agent` service's `postdeploy` hook (`scripts/grant-agent-model-access.sh` / `.ps1`) reads `AGENT_CLAIMS_FOUNDRY_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID` and assigns **Cognitive Services OpenAI User** on the Foundry project (`AZURE_AI_PROJECT_ID`). This is the least-privileged built-in role with the chat completions data action. The hook skips existing assignments. If the principal ID is not set, it prints a `WARNING:` and exits successfully, and the agent's model calls return 401 until you rerun the hook. The hook uses the Azure CLI (`az role assignment`), so `az login` must be signed in to the same tenant and subscription that azd deploys to. The deployer needs permission to create role assignments on the project (Owner, User Access Administrator, or Role Based Access Control Administrator). RBAC propagation can take several minutes after the first deployment.
+
+The same hook independently grants **Monitoring Metrics Publisher** on `AZURE_APPLICATION_INSIGHTS_RESOURCE_ID`; the deployer also needs role-assignment permission at that scope. Telemetry uses managed identity and does not record prompts or claims content.
 
 ### Model token audiences
 

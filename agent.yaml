@@ -9,6 +9,7 @@ container:
     memory: '2Gi'
 startupCommand: python -m langchain_azure_ai.agents.hosting.run --protocol responses
 env:
+  PYTHONNOUSERSITE: "1"
   AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED: "false"
   OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "false"
   APPLICATIONINSIGHTS_AUTH_MODE: entra

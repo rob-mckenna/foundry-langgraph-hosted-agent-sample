@@ -73,4 +73,4 @@ Purging is permanent.
 
 ### Hosted-agent trace ingestion
 
-For hosted agents, traces emitted by agent code use the hosted agent's Agent Identity. That identity is created when the hosted agent is deployed, so assign it the **Monitoring Metrics Publisher** role on the Application Insights resource after `azd deploy`. This sample's code does not emit custom traces today. See [Trace ingestion with Microsoft Entra authentication](https://learn.microsoft.com/en-us/azure/foundry/observability/how-to/trace-ingestion-entra-authentication).
+For hosted agents, traces emitted by agent code use the hosted agent's Agent Identity. The postdeploy hook grants it **Monitoring Metrics Publisher** on Application Insights; Bicep grants the same role to the ACA user-assigned identity. Content recording is disabled. See [Trace ingestion with Microsoft Entra authentication](https://learn.microsoft.com/en-us/azure/foundry/observability/how-to/trace-ingestion-entra-authentication).

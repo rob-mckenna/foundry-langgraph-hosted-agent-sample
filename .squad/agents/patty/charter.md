@@ -26,18 +26,18 @@
 ### Standalone Agent
 - Pure LangGraph StateGraph with tools
 - Runs via FastAPI or direct invocation in Docker
-- Uses OpenAI API directly (or Azure OpenAI)
+- Uses Azure OpenAI with Entra credentials and process-local `MemorySaver`
 
-### Foundry Hosted Agent
-- Shares `src/aca_hosted/app.py` and its `ResponsesHostServer` adapter with the ACA-hosted mode
-- Authenticates via `DefaultAzureCredential` and the configured managed identity in Azure
-- Exposes `/responses` endpoint (OpenAI-compatible)
-- Deployed with the repository-root `azure.yaml` and `agent.yaml` using `azd up`
-- Uses process-local LangGraph `MemorySaver` checkpoints, which are not durable across restarts
+### Responses Hosts
+- ACA and Foundry share `src/aca_hosted/app.py`, a zero-argument graph factory, and the same image
+- `langgraph.json` selects the factory; `python -m langchain_azure_ai.agents.hosting.run --protocol responses` starts the official host without a custom adapter
+- Azure model and telemetry calls use managed identity; content recording is disabled
+- Foundry manages hosted response history; ACA uses replica-local files without a persistent volume
+- The hosted graph has no checkpointer; the Foundry model uses `store=False`
 
 ### Key Package
 ```
-pip install "langchain-azure-ai[hosting]>=1.2.4" azure-identity
+pip install "langchain-azure-ai[hosting,opentelemetry]==1.4.2" azure-identity
 ```
 
 ## Model
