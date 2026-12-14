@@ -61,7 +61,7 @@ flowchart LR
     hosted -.->|"telemetry"| logs
 ```
 
-All three entry points wrap the same LangGraph claims agent and mock tools; only the host differs. Neither ACA app enforces app-level auth on ingress (the ACA-hosted test call sends a bearer token, but nothing validates it), so protect ingress separately. The standalone app and ACA-hosted agent call `gpt-4.1` on the Azure AI Services account endpoint, while the Foundry hosted agent uses the project-scoped `/openai/v1` endpoint. Every model call uses Entra tokens from `DefaultAzureCredential` (managed identity in Azure, `az login` locally) with no API keys; `azd` builds images remotely in ACR, and logs flow to Log Analytics. The standalone app keeps history in an in-memory `MemorySaver`, and the Responses hosts keep it in `AgentSession.state`.
+All three entry points wrap the same LangGraph claims agent and mock tools; only the host differs. Neither ACA app enforces app-level auth on ingress (the ACA-hosted test call sends a bearer token, but nothing validates it), so protect ingress separately. The standalone app and ACA-hosted agent call `gpt-4.1` on the Azure AI Services account endpoint, while the Foundry hosted agent uses the project-scoped `/openai/v1` endpoint. Every model call uses Entra tokens from `DefaultAzureCredential` (managed identity in Azure, `az login` locally) with no API keys; `azd` builds images remotely in ACR, and logs flow to Log Analytics. The standalone app keeps history in an in-memory `MemorySaver`; the Responses hosts manage conversation history.
 
 ## Three deployment modes
 
@@ -90,7 +90,7 @@ Agent Framework + LangGraph on Azure Container Apps. It is configured with a Mic
 - Endpoint: `POST /responses` (OpenAI Responses protocol)
 
 ### Mode 3 — Foundry Hosted Agent
-Same `aca_hosted/app.py` code deployed to Microsoft Foundry Agent Service. The platform manages agent hosting, versioning, session IDs, and portal integration. The hosted adapter keeps each conversation's transcript in the hosting SDK's `AgentSession` state, which the host persists per response, so `previous_response_id` and conversation follow-ups keep context.
+The same graph runs on Microsoft Foundry Agent Service. The platform manages agent hosting, versioning, response history, session IDs, and portal integration.
 - Entry point: `src\aca_hosted\app.py` (same image as ACA-Hosted)
 - Manifest: `agent.yaml`
 - Endpoint: Foundry Agent Service URL (platform-assigned)
@@ -125,7 +125,9 @@ So are `tools.py`, `prompts.py`, `state.py`, and the deterministic sample data. 
 
 The migration narrative: **start standalone → connect to a Foundry project → let Foundry host it**. Each step is incremental. The graph never changes.
 
-The standalone API uses the in-memory `MemorySaver`, so its conversation state is lost when the process restarts. The ACA and Foundry hosted agents replay the transcript stored in the host-persisted `AgentSession` state on each turn.
+The standalone API uses process-local, in-memory `MemorySaver`; its state is lost on restart. The ACA Responses host defaults to a replica-local file store, with no persistent volume here, so history is not durable across restarts or scale-out. Foundry manages hosted response history; the graph has no checkpointer and the model uses `store=False`.
+
+**Durability options (future work):** Use `FoundryCheckpointSaver` for Mode 3 or an asynchronous `CosmosDBSaver` for Mode 2 when durable graph checkpoints are required.
 
 ## Project layout
 
@@ -247,7 +249,7 @@ azd up
 
 Foundry account/custom-subdomain and ACR names default to stable, resource-group-specific names rather than shared global names. Existing deployments should pin their current names before upgrading to avoid creating new resources. See [resource naming and collision recovery](infra/README.md#resource-naming-and-collision-recovery) for overrides and safe retry commands.
 
-The root `azure.yaml` is the deployment source of truth. It defines `claims-standalone-agent` and `claims-aca-agent` as Container Apps and `claims-foundry-agent` as a Foundry hosted agent. The Bicep in `infra/bicep/main.bicep` provisions shared Azure resources and the two Container Apps; azd deploys the Foundry hosted agent from `agent.yaml`. Runtime conversation checkpoints are in-memory and reset when the hosting process restarts.
+The root `azure.yaml` is the deployment source of truth. It defines `claims-standalone-agent` and `claims-aca-agent` as Container Apps and `claims-foundry-agent` as a Foundry hosted agent. The Bicep in `infra/bicep/main.bicep` provisions shared Azure resources and the two Container Apps; azd deploys the Foundry hosted agent from `agent.yaml`. Standalone checkpoints are process-local; ACA response history is stored on the replica's ephemeral filesystem.
 
 All three services build their container images remotely in the provisioned Azure Container Registry (`docker.remoteBuild: true` in `azure.yaml`), so `azd up` needs neither Docker Desktop nor local access to PyPI. Install or update the Foundry agents azd extension before deploying: `azd extension install azure.ai.agents` or `azd extension upgrade azure.ai.agents` (version 1.3.1 or later). The optional standalone `deploy.sh` path also builds in ACR with `az acr build`, so Docker is only needed for `docker compose`. Remote builds require an identity that can schedule ACR builds (for example Contributor on the registry; `AcrPush` alone is not sufficient). See [deployment troubleshooting](deployment/README.md#local-image-builds-fail-at-pip-install) if a local build is blocked. After deploying the Foundry hosted agent, a `postdeploy` hook grants the agent identity **Cognitive Services OpenAI User** on the Foundry project so it can call the model; the deployer needs Owner, User Access Administrator, or Role Based Access Control Administrator. See [Foundry agent identity model access](deployment/README.md#foundry-agent-identity-model-access).
 

@@ -32,6 +32,7 @@ def build_foundry_model() -> BaseChatModel:
             model=deployment,
             base_url=f"{raw_endpoint}/openai/v1",
             api_key=get_bearer_token_provider(credential, audience),
+            store=False,
         )
 
     audience = os.environ.get("AZURE_OPENAI_TOKEN_AUDIENCE", _AZURE_OPENAI_AUDIENCE)
