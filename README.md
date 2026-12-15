@@ -260,6 +260,11 @@ The root `azure.yaml` is the deployment source of truth. It defines `claims-stan
 
 All three services build their container images remotely in the provisioned Azure Container Registry (`docker.remoteBuild: true` in `azure.yaml`), so `azd up` needs neither Docker Desktop nor local access to PyPI. Install or update the Foundry agents azd extension before deploying: `azd extension install azure.ai.agents` or `azd extension update azure.ai.agents` (version 1.3.1 or later). The optional standalone `deploy.sh` path also builds in ACR with `az acr build`, so Docker is only needed for `docker compose`. Remote builds require an identity that can schedule ACR builds (for example Contributor on the registry; `AcrPush` alone is not sufficient). See [deployment troubleshooting](deployment/README.md#local-image-builds-fail-at-pip-install) if a local build is blocked. After deploying the Foundry hosted agent, the `postdeploy` hook grants **Foundry User**, the least-privilege explicit project role, on the project; [Learn guidance](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-permissions) describes same-project inference as implicit. See [Foundry agent identity model access](deployment/README.md#foundry-agent-identity-model-access).
 
+**Known issue:** deploying `claims-foundry-agent` can fail at the publish step with `AzureDeveloperCLICredential: exit status 1` (often followed by "Suggestion: run `azd auth login`") even when `azd auth login --check-status` shows you are logged in. Tracked in [Azure/azure-dev#11174](https://github.com/Azure/azure-dev/issues/11174). Workarounds:
+
+- Re-run `azd deploy`; provisioning has already completed, so only the deploy step is needed.
+- If you used `-e <env>` for a non-default environment, run `azd env select <env>` first, then re-run without `-e`.
+
 ## Testing deployed services
 
 Content safety is enforced on the model deployment: Bicep creates the
