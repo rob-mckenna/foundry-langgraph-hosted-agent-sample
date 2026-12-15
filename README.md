@@ -210,7 +210,7 @@ USE_MANAGED_IDENTITY=false
 
 ## Prerequisites
 
-- **Tools:** [Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd) (`azd`, tested with 1.40.2) with the `azure.ai.agents` extension 1.3.1 or later; Azure CLI (`az`) with Bicep; Python 3.11+ for local runs and tests. Docker is not required because images build remotely in Azure Container Registry.
+- **Tools:** [Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd) (`azd`, tested with 1.40.2) with the `azure.ai.agents` extension 1.3.1 or later; Azure CLI (`az`) with Bicep; Python 3.11+ for local runs and tests; `curl` and `jq` for the deployed-service request examples. Docker is not required because images build remotely in Azure Container Registry.
 - **Azure permissions:** Owner, or Contributor plus User Access Administrator or Role Based Access Control Administrator, on the target subscription or resource group, because deployment creates role assignments. The deploying identity needs permission to create role assignments on the Foundry project and on Application Insights (for Monitoring Metrics Publisher), plus rights to run ACR builds. The `postdeploy` hook uses `az`, so run `az login` on the same tenant and subscription as azd.
 - **Region and quota:** a region that supports Foundry hosted agents (tested in `eastus2`) with quota for a `gpt-4.1` deployment at capacity 10 (thousand tokens per minute).
 
@@ -326,7 +326,7 @@ The static frontend in `frontend\` talks to the standalone API at `http://localh
 
 ```bash
 cd frontend
-python3 -m http.server 8000
+python -m http.server 8000
 ```
 
 Open `http://localhost:8000` in a browser, or open `frontend\index.html` directly.
