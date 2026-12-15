@@ -28,9 +28,11 @@ flowchart LR
     end
 
     subgraph foundry["Microsoft Foundry"]
-        hosted["Foundry hosted agent<br/>project Responses endpoint<br/>same image as ACA-hosted"]
-        subgraph aiservices["Azure AI Services account + project"]
+        subgraph resource["Foundry resource<br/>Microsoft.CognitiveServices/accounts (kind: AIServices)"]
             model["gpt-4.1 deployment"]
+            subgraph project["Foundry project"]
+                hosted["Hosted agent (Foundry Agent Service)<br/>project Responses endpoint<br/>same image as ACA-hosted"]
+            end
         end
     end
 
@@ -40,7 +42,8 @@ flowchart LR
     end
 
     acr["Azure Container Registry<br/>azd remote build"]
-    logs["Log Analytics + App Insights"]
+    loganalytics["Log Analytics workspace"]
+    appinsights["Azure Monitor Application Insights"]
 
     client -->|"/chat"| standalone
     client -->|"/responses"| acahosted
@@ -51,17 +54,20 @@ flowchart LR
     hosted --> claimsgraph
     claimsgraph --> tools
 
-    claimsgraph -->|"account endpoint, managed identity"| model
-    hosted -.->|"Foundry path: project /openai/v1, agent identity"| model
+    standalone -->|"account endpoint, app managed identity"| model
+    acahosted -->|"account endpoint, app managed identity"| model
+    hosted -.->|"project /openai/v1, agent identity"| model
 
     acr -.->|"image pull"| standalone
     acr -.->|"image pull"| acahosted
     acr -.->|"image pull"| hosted
-    aca -.->|"logs"| logs
-    hosted -.->|"telemetry"| logs
+    aca -.->|"Azure Monitor diagnostic setting"| loganalytics
+    acahosted -.->|"telemetry"| appinsights
+    hosted -.->|"telemetry"| appinsights
+    appinsights -.->|"workspace-based"| loganalytics
 ```
 
-All three entry points wrap the same LangGraph claims agent and mock tools; only the host differs. Neither ACA app enforces app-level auth on ingress (the ACA-hosted test call sends a bearer token, but nothing validates it), so protect ingress separately. The standalone app and ACA-hosted agent call `gpt-4.1` on the Azure AI Services account endpoint, while the Foundry hosted agent uses the project-scoped `/openai/v1` endpoint. Every model call uses Entra tokens from `DefaultAzureCredential` (managed identity in Azure, `az login` locally) with no API keys; `azd` builds images remotely in ACR, and logs flow to Log Analytics. The standalone app keeps history in an in-memory `MemorySaver`; the Responses hosts manage conversation history.
+All three entry points wrap the same LangGraph claims agent and mock tools; only the host differs. Neither ACA app enforces app-level auth on ingress (the ACA-hosted test call sends a bearer token, but nothing validates it), so protect ingress separately. Bicep provisions a **Microsoft Foundry resource** (`Microsoft.CognitiveServices/accounts`, `kind: AIServices`), with the `gpt-4.1` deployment at resource scope and a child **Foundry project**. The standalone app and ACA-hosted agent call the resource's account-level endpoint, while the hosted agent in Foundry Agent Service uses the project-scoped `/openai/v1` endpoint. Every model call uses Entra tokens from `DefaultAzureCredential` (managed identity in Azure, `az login` locally) with no API keys; `azd` builds images remotely in Azure Container Registry. Container Apps environment logs flow through an Azure Monitor diagnostic setting to Log Analytics, while agent telemetry flows to Azure Monitor Application Insights. The standalone app keeps history in an in-memory `MemorySaver`; the Responses hosts manage conversation history.
 
 ## Three deployment modes
 
@@ -70,7 +76,7 @@ All three entry points wrap the same LangGraph claims agent and mock tools; only
 | **Framework** | FastAPI | LangChain Azure AI Responses host | LangChain Azure AI Responses host |
 | **Protocol** | Custom `/chat` + `/chat/history` | OpenAI Responses API (`/responses`) | OpenAI Responses API (`/responses`) |
 | **Auth to caller** | None (open endpoint) | No app-level auth; protect ingress separately | Foundry platform authentication |
-| **Model connection** | Direct Azure OpenAI endpoint | Account endpoint derived from Foundry project endpoint | Via Foundry project (project-scoped access) |
+| **Model connection** | Foundry resource account endpoint | Account endpoint derived from Foundry project endpoint | Via Foundry project (project-scoped access) |
 | **Identity** | User-assigned managed identity | User-assigned managed identity | Platform-managed agent identity |
 | **Infrastructure** | Azure Container Apps (you manage) | Azure Container Apps (you manage) | Foundry Agent Service (platform manages) |
 | **Session management** | Client provides `thread_id` | Responses host, replica-local history | Foundry-managed response history |
@@ -78,13 +84,13 @@ All three entry points wrap the same LangGraph claims agent and mock tools; only
 | **Entry point** | `standalone_api/app.py` | `aca_hosted.server` + `langgraph.json` | `aca_hosted.server` + `langgraph.json` (same image) |
 
 ### Mode 1 — Standalone
-FastAPI + LangGraph on Azure Container Apps, calling Azure OpenAI directly.
+FastAPI + LangGraph on Azure Container Apps, calling the model deployment through the Foundry resource's account endpoint.
 - Entry point: `src\standalone_api\app.py`
 - Port: `8080`
 - Endpoints: `POST /chat`, `GET /chat/history`
 
 ### Mode 2 — ACA-Hosted
-The official LangGraph Responses host on Azure Container Apps. It is configured with a Microsoft Foundry project endpoint (`FOUNDRY_PROJECT_ENDPOINT`), and `src/aca_hosted/app.py` strips that to the AI Services account endpoint and calls the model there with the app's user-assigned managed identity.
+The official LangGraph Responses host on Azure Container Apps. It is configured with a Microsoft Foundry project endpoint (`FOUNDRY_PROJECT_ENDPOINT`), and `src/aca_hosted/app.py` strips that to the parent Foundry resource's account endpoint and calls the model there with the app's user-assigned managed identity.
 - Entry point: `python -m aca_hosted.server --protocol responses` (official host with privacy-safe tracing configuration)
 - Graph: `langgraph.json` points to `src\aca_hosted\app.py:create_graph`
 - Port: `8088`
