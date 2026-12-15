@@ -22,6 +22,7 @@ Show a health and life sciences payor audience that the **same LangGraph claims 
 
 ### Pre-demo commands
 ```powershell
+python -m pip install --upgrade "pip>=26.0"
 python -m pip install -r requirements.txt
 az login
 $env:PYTHONPATH='src'
