@@ -3,6 +3,10 @@
 name: foundry-langgraph-hosted-agent-sample
 metadata:
     template: foundry-langgraph-hosted-agent-sample
+requiredVersions:
+  azd: ">=1.37.0"
+  extensions:
+    azure.ai.agents: ">=1.3.1"
 services:
     claims-aca-agent:
         project: .
