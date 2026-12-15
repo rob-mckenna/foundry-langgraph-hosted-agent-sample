@@ -148,6 +148,7 @@ foundry-langgraph-hosted-agent-sample\
 ├─ langgraph.json                      ← Responses host graph binding
 ├─ pyproject.toml
 ├─ requirements.txt
+├─ requirements-dev.txt
 ├─ .env.example
 ├─ docker-compose.yml
 ├─ src\
@@ -222,9 +223,11 @@ Install dependencies and set the Python path:
 
 ```bash
 python -m pip install --upgrade "pip>=26.0"
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 az login
 ```
+
+For running only the app, use `python -m pip install -r requirements.txt` instead.
 
 ```powershell
 # PowerShell
@@ -308,6 +311,8 @@ curl -s -X POST "https://<account>.services.ai.azure.com/api/projects/<project>/
 ```
 
 ## Running tests locally
+
+Install test dependencies with `python -m pip install -r requirements-dev.txt`.
 
 ```bash
 export PYTHONPATH=src

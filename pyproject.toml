@@ -20,8 +20,10 @@ dependencies = [
   "python-dotenv==1.2.4",
   "pydantic==2.14.4",
   "httpx==0.29.0",
-  "pytest==8.4.2",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest==8.4.2", "ruff==0.17.6"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
