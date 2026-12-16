@@ -33,7 +33,7 @@ With no override (or an empty override), Bicep now uses:
 
 | Resource | Effective default |
 |---|---|
-| Foundry AI Services account and custom subdomain | `claims-foundry-ai-<token>` |
+| Microsoft Foundry resource and custom subdomain | `claims-foundry-ai-<token>` |
 | Azure Container Registry | `claimsfoundryacr<token>` |
 
 `<token>` is the full 13-character `uniqueString(resourceGroup().id)`. It stays stable for retries in the same subscription and resource group, and changes for a different subscription or resource group. Two azd environments targeting the same resource group intentionally share these defaults. Other resource names are unchanged.
@@ -60,7 +60,7 @@ azd up
 
 Clearing an unset name may produce a harmless warning. These commands do not delete or purge resources; do not delete an unfamiliar account to reclaim its domain. If intentionally preserving an already provisioned account or registry in this resource group, set its verified current name instead of clearing that override.
 
-**Recreated resource groups and soft delete:** the generated names depend only on the resource group ID, so deleting and recreating a resource group with the same name in the same subscription produces the same generated names. A deleted AI Services account is soft-deleted and keeps reserving its name and custom subdomain, so provisioning into the recreated resource group can fail with `CustomDomainInUse` or a similar conflict. Either purge the soft-deleted account, if it is yours and you no longer need it, or use a new resource group name:
+**Recreated resource groups and soft delete:** the generated names depend only on the resource group ID, so deleting and recreating a resource group with the same name in the same subscription produces the same generated names. A deleted Foundry resource is soft-deleted and keeps reserving its name and custom subdomain, so provisioning into the recreated resource group can fail with `CustomDomainInUse` or a similar conflict. Either purge the soft-deleted resource, if it is yours and you no longer need it, or use a new resource group name:
 
 ```powershell
 az cognitiveservices account list-deleted --query "[].{name:name, location:location}" --output table

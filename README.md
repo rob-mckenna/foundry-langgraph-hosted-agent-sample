@@ -263,7 +263,7 @@ azd auth login
 azd up
 ```
 
-Foundry account/custom-subdomain and ACR names default to stable, resource-group-specific names rather than shared global names. Existing deployments should pin their current names before upgrading to avoid creating new resources. See [resource naming and collision recovery](infra/README.md#resource-naming-and-collision-recovery) for overrides and safe retry commands.
+Foundry resource/custom-subdomain and ACR names default to stable, resource-group-specific names rather than shared global names. Existing deployments should pin their current names before upgrading to avoid creating new resources. See [resource naming and collision recovery](infra/README.md#resource-naming-and-collision-recovery) for overrides and safe retry commands.
 
 The root `azure.yaml` is the deployment source of truth. It defines `claims-standalone-agent` and `claims-aca-agent` as Container Apps and `claims-foundry-agent` as a Foundry hosted agent. The Bicep in `infra/bicep/main.bicep` provisions shared Azure resources and the two Container Apps; azd deploys the Foundry hosted agent from `agent.yaml`. Standalone checkpoints are process-local; ACA response history is stored on the replica's ephemeral filesystem.
 
