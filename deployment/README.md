@@ -56,7 +56,7 @@ azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME gpt-4.1
 azd up
 ```
 
-`azd up` provisions shared resources and the two Container Apps from `infra/bicep/main.bicep`, then deploys all services declared in the root `azure.yaml`, including the Foundry hosted agent from `agent.yaml`. Foundry account/custom-subdomain and ACR names default to stable resource-group-specific names. Use `azd env set AI_SERVICES_NAME <name>` or `azd env set CONTAINER_REGISTRY_NAME <name>` for explicit overrides. Existing deployments should pin their current names before upgrading; see [resource naming and collision recovery](../infra/README.md#resource-naming-and-collision-recovery).
+`azd up` provisions shared resources and the two Container Apps from `infra/bicep/main.bicep`, then deploys all services declared in the root `azure.yaml`, including the Foundry hosted agent from `agent.yaml`. Foundry resource/custom-subdomain and ACR names default to stable resource-group-specific names. Use `azd env set AI_SERVICES_NAME <name>` or `azd env set CONTAINER_REGISTRY_NAME <name>` for explicit overrides. Existing deployments should pin their current names before upgrading; see [resource naming and collision recovery](../infra/README.md#resource-naming-and-collision-recovery).
 
 Both Responses hosts use `langgraph.json` and `python -m aca_hosted.server --protocol responses` to start the official host with privacy-safe tracing, not a custom adapter. The ACA host's replica-local file history is not durable across restarts or scale-out; Foundry manages hosted response history. Standalone `MemorySaver` is process-local.
 
@@ -135,7 +135,7 @@ The workflow uses OIDC for deployment. Leave `AI_SERVICES_NAME` and `CONTAINER_R
 - Container Apps environment
 - user-assigned managed identity
 - Container App with external ingress on port `8088`
-- AI Services account, model deployment, and Foundry project
+- Microsoft Foundry resource (`Microsoft.CognitiveServices/accounts`, kind `AIServices`), model deployment, and Foundry project
 - Application Insights with local authentication disabled
 - identity-based ACR and Application Insights project connections
 - role assignments for configured identities and registry, including Monitoring Metrics Publisher for the Foundry project managed identity on Application Insights
