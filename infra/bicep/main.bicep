@@ -3,7 +3,7 @@ targetScope = 'resourceGroup'
 @description('Azure location for the demo resources.')
 param AZURE_LOCATION string = resourceGroup().location
 
-@description('Name for the standalone Container App (Azure OpenAI direct, no Foundry).')
+@description('Name for the standalone Container App (uses the Foundry resource account-level model endpoint).')
 param STANDALONE_CONTAINER_APP_NAME string = 'claims-standalone-agent'
 
 @description('Name for the ACA-hosted Container App (calls models via Foundry project).')
@@ -25,7 +25,7 @@ param CONTAINER_IMAGE string = 'mcr.microsoft.com/azuredocs/containerapps-hellow
 @maxLength(50)
 param CONTAINER_REGISTRY_NAME string = ''
 
-@description('Name and custom subdomain for the Azure AI Services account: 2-64 alphanumeric characters or hyphens, starting and ending with an alphanumeric character; the subdomain is globally unique. Empty uses a stable resource-group-specific name.')
+@description('Name and custom subdomain for the Microsoft Foundry resource: 2-64 alphanumeric characters or hyphens, starting and ending with an alphanumeric character; the subdomain is globally unique. Empty uses a stable resource-group-specific name.')
 @maxLength(64)
 param AI_SERVICES_NAME string = ''
 
@@ -53,7 +53,6 @@ var effectiveContainerRegistryName = empty(CONTAINER_REGISTRY_NAME) ? 'claimsfou
 
 var cognitiveServicesOpenAiUserRoleDefinitionId = '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
 var acrPullRoleDefinitionId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
-var acrPushRoleDefinitionId = '8311e382-0749-4cb8-b61a-304f252e45ec'
 // Monitoring Metrics Publisher — required for project identity to publish Application Insights telemetry
 var monitoringMetricsPublisherRoleDefinitionId = '3913510d-42f4-4e42-8a64-420c390055eb'
 // Foundry User (formerly Azure AI User) — required for project identity to access account
@@ -73,7 +72,7 @@ var completionHarmFilters = [for category in ['Hate', 'Sexual', 'Violence', 'Sel
   source: 'Completion'
 }]
 
-// --- AI Services ---
+// --- Microsoft Foundry resource ---
 
 resource aiServices 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   name: effectiveAiServicesName
@@ -296,7 +295,7 @@ resource acrPullForProjectRoleAssignment 'Microsoft.Authorization/roleAssignment
   }
 }
 
-// Grant the Foundry project identity Foundry User on the AI Services account
+// Grant the Foundry project identity Foundry User on the Foundry resource
 // Required for the hosted agent to access models via the project endpoint
 resource foundryUserForProjectRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(aiServices.id, foundryProject.id, foundryUserRoleDefinitionId)
@@ -329,18 +328,7 @@ resource monitoringMetricsPublisherForAppRoleAssignment 'Microsoft.Authorization
   }
 }
 
-// Grant the deploying identity AcrPush so azd can push container images
-resource acrPushForDeployerRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(containerRegistry.id, managedIdentity.id, acrPushRoleDefinitionId)
-  scope: containerRegistry
-  properties: {
-    principalId: managedIdentity.properties.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPushRoleDefinitionId)
-  }
-}
-
-// --- Container App: Standalone (Azure OpenAI direct, no Foundry) ---
+// --- Container App: Standalone (Foundry resource account-level model endpoint) ---
 
 resource standaloneContainerApp 'Microsoft.App/containerApps@2024-03-01' = {
   name: STANDALONE_CONTAINER_APP_NAME

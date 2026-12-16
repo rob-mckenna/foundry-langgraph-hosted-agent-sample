@@ -11,6 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 METRICS_ROLE = "3913510d-42f4-4e42-8a64-420c390055eb"
 MODEL_ROLE = "53ca6127-db72-4b80-b1b0-d745d6d5456d"
+ACR_PULL_ROLE = "7f951dda-4ed3-4680-a7ca-43fe172d538d"
 
 
 @pytest.mark.parametrize("filename", ["grant-agent-model-access.sh", "grant-agent-model-access.ps1"])
@@ -56,6 +57,18 @@ def test_bicep_assigns_metrics_publisher_to_app_identity_at_insights_scope():
     assert "scope: applicationInsights" in assignment
     assert "principalId: managedIdentity.properties.principalId" in assignment
     assert "roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', monitoringMetricsPublisherRoleDefinitionId)" in assignment
+
+
+def test_bicep_assigns_only_acr_pull_to_app_identity_at_registry_scope():
+    source = (ROOT / "infra" / "bicep" / "main.bicep").read_text()
+    assert f"var acrPullRoleDefinitionId = '{ACR_PULL_ROLE}'" in source
+    assignment = source.split("resource acrPullRoleAssignment ", 1)[1].split("\n}", 1)[0]
+    assert "Microsoft.Authorization/roleAssignments@" in assignment
+    assert "scope: containerRegistry" in assignment
+    assert "principalId: managedIdentity.properties.principalId" in assignment
+    assert "roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleDefinitionId)" in assignment
+    assert "acrPushRoleDefinitionId" not in source
+    assert "resource acrPushForDeployerRoleAssignment " not in source
 
 
 @pytest.mark.parametrize("shell", ["bash", "pwsh"])
